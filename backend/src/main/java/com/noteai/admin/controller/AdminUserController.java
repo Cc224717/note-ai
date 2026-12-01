@@ -1,0 +1,56 @@
+package com.noteai.admin.controller;
+
+import com.noteai.common.RequireRole;
+import com.noteai.common.Result;
+import com.noteai.admin.service.AdminService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@Tag(name = "管理员-用户管理")
+@RestController
+@RequestMapping("/api/admin/users")
+@RequireRole({"admin"})
+public class AdminUserController {
+    private static final Logger log = LoggerFactory.getLogger(AdminUserController.class);
+
+    private final AdminService adminService;
+
+    public AdminUserController(AdminService adminService) {
+        this.adminService = adminService;
+    }
+
+    @Operation(summary = "用户列表")
+    @GetMapping
+    public Result<List<Map<String, Object>>> list() {
+        log.info("GET /api/admin/users");
+        return Result.ok(adminService.listUsers());
+    }
+
+    @Operation(summary = "启用/禁用用户")
+    @PutMapping("/{id}/status")
+    public Result<?> updateStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
+        try {
+            adminService.setUserStatus(id, body.get("status"));
+            return Result.ok(true);
+        } catch (IllegalArgumentException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "重置密码为 123456")
+    @PostMapping("/{id}/reset-password")
+    public Result<?> resetPassword(@PathVariable String id) {
+        try {
+            adminService.resetPassword(id);
+            return Result.ok(true);
+        } catch (IllegalArgumentException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+}

@@ -1,4 +1,4 @@
-import { mockSuccess } from '@/utils/mock'
+import request, { type ApiResponse } from '@/utils/request'
 
 export type UserRole = 'student' | 'admin'
 
@@ -26,38 +26,25 @@ export interface AuthResult {
   userInfo: UserInfo
 }
 
-/** Mock 登录：用户名含 admin 则默认为管理员，否则学生 */
+/** 登录 */
 export async function loginApi(data: LoginForm) {
-  if (!data.username || !data.password) {
-    await mockSuccess(null)
-    throw new Error('账号或密码不能为空')
-  }
-  const role: UserRole = /admin/i.test(data.username) ? 'admin' : 'student'
-  return mockSuccess<AuthResult>({
-    token: `mock-token-${Date.now()}`,
-    userInfo: {
-      id: 'u1001',
-      username: data.username,
-      nickname: data.username,
-      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(data.username)}`,
-      role,
-    },
-  })
+  const res = await request.post<any, { data: ApiResponse<AuthResult> }>('/auth/login', data)
+  return res.data
 }
 
-/** Mock 注册 */
+/** 注册 */
 export async function registerApi(data: RegisterForm) {
-  if (!data.username || !data.password) {
-    throw new Error('账号或密码不能为空')
-  }
-  return mockSuccess<AuthResult>({
-    token: `mock-token-${Date.now()}`,
-    userInfo: {
-      id: `u${Date.now()}`,
-      username: data.username,
-      nickname: data.nickname || data.username,
-      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(data.username)}`,
-      role: 'student',
-    },
-  })
+  const res = await request.post<any, { data: ApiResponse<AuthResult> }>('/auth/register', data)
+  return res.data
+}
+
+export interface ProfileForm {
+  nickname: string
+  avatar: string
+}
+
+/** 更新个人资料（昵称 / 头像） */
+export async function updateProfileApi(data: ProfileForm) {
+  const res = await request.put<any, { data: ApiResponse<UserInfo> }>('/auth/profile', data)
+  return res.data
 }

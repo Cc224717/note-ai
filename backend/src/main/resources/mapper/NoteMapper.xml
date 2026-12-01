@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.noteai.mapper.NoteMapper">
+
+  <sql id="searchWhere">
+    <where>
+      <if test="mine != null and mine">
+        AND n.author_id = #{authorId}
+      </if>
+      <if test="mine == null or mine == false">
+        AND n.status = 'published'
+        AND n.is_public = 1
+      </if>
+      <if test="subject != null and subject != ''">
+        AND s.name = #{subject}
+      </if>
+      <if test="topic != null and topic != ''">
+        AND t.name = #{topic}
+      </if>
+      <if test="keyword != null and keyword != ''">
+        AND (
+          LOWER(n.title) LIKE CONCAT('%', #{keyword}, '%')
+          OR LOWER(n.summary) LIKE CONCAT('%', #{keyword}, '%')
+          OR LOWER(s.name) LIKE CONCAT('%', #{keyword}, '%')
+          OR LOWER(t.name) LIKE CONCAT('%', #{keyword}, '%')
+        )
+      </if>
+    </where>
+  </sql>
+
+  <select id="search" resultType="com.noteai.entity.Note">
+    SELECT n.*,
+           u.nickname AS author_name, u.avatar AS author_avatar,
+           s.name AS subject_name, t.name AS topic_name
+    FROM notes n
+    JOIN users u ON u.id = n.author_id
+    JOIN categories s ON s.id = n.subject_id
+    JOIN categories t ON t.id = n.topic_id
+    <include refid="searchWhere"/>
+    ORDER BY n.created_at DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countSearch" resultType="int">
+    SELECT COUNT(*)
+    FROM notes n
+    JOIN categories s ON s.id = n.subject_id
+    JOIN categories t ON t.id = n.topic_id
+    <include refid="searchWhere"/>
+  </select>
+</mapper>

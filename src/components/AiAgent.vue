@@ -1,10 +1,22 @@
 <template>
-  <div class="ai-agent">
-    <div class="fab-wrap" @mouseenter="hovering = true" @mouseleave="hovering = false">
+  <div
+    class="ai-agent"
+    :class="{ dragging }"
+    :style="agentStyle"
+    @mouseenter="hovering = true"
+    @mouseleave="hovering = false"
+  >
+    <div
+      class="fab-wrap"
+      @pointerdown="onPointerDown"
+      @click="onFabClick"
+    >
       <transition name="tip-fade">
-        <div v-if="hovering && !drawer" class="fab-tip">Hi，我是 NoteAI 小助手</div>
+        <div v-if="hovering && !drawer && !dragging" class="fab-tip">
+          Hi，我是 NoteAI 小助手 · 可拖动
+        </div>
       </transition>
-      <button class="ai-fab" type="button" @click="openDrawer">
+      <button class="ai-fab" type="button">
         <span class="pulse"></span>
         <span class="pulse delay"></span>
         <span v-if="unread" class="badge">{{ unread }}</span>
@@ -37,20 +49,33 @@
             <div v-if="msg.thinking" class="thinking">
               🔍 正在思考并检索知识库<span class="dots"></span>
             </div>
-            <div v-else class="bubble markdown-body" v-html="renderMd(msg.content)"></div>
+            <template v-else>
+              <div class="bubble markdown-body" v-html="renderMd(msg.content)"></div>
+              <div v-if="msg.sources?.length" class="source-list">
+                <div
+                  v-for="s in msg.sources"
+                  :key="s.id"
+                  class="source-item"
+                  @click="openNote(s.id)"
+                >
+                  <div class="source-title">📄 {{ s.title }}</div>
+                  <div class="source-meta">{{ [s.subject, s.topic].filter(Boolean).join(' / ') }}</div>
+                </div>
+              </div>
+            </template>
           </div>
         </div>
 
         <div class="prompts">
           <button
             v-for="item in prompts"
-            :key="item"
+            :key="item.label"
             type="button"
             class="prompt-chip"
             :disabled="busy"
             @click="runPrompt(item)"
           >
-            {{ item }}
+            {{ item.label }}
           </button>
         </div>
 
@@ -71,18 +96,29 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/atom-one-dark.css'
 import { Close } from '@element-plus/icons-vue'
+import { streamAgent, type AgentSourceRef, type AgentMode } from '@/api/agent'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   thinking?: boolean
+  sources?: AgentSourceRef[]
 }
+
+interface FabPos {
+  left: number
+  top: number
+}
+
+const POS_KEY = 'noteai-ai-fab-pos'
+const FAB_SIZE = 58
+const DRAG_THRESHOLD = 6
 
 const route = useRoute()
 const router = useRouter()
@@ -92,6 +128,9 @@ const hovering = ref(false)
 const unread = ref(1)
 const input = ref('')
 const busy = ref(false)
+const dragging = ref(false)
+const moved = ref(false)
+const pos = ref<FabPos | null>(null)
 const messages = ref<ChatMessage[]>([
   {
     role: 'assistant',
@@ -99,10 +138,128 @@ const messages = ref<ChatMessage[]>([
   },
 ])
 const messagesRef = ref<HTMLElement>()
+const SESSION_KEY = 'noteai-agent-session'
+const sessionId = ref(localStorage.getItem(SESSION_KEY) || '')
+const currentNoteId = computed(() => (route.params.id as string) || '')
 let timer: ReturnType<typeof setInterval> | null = null
 let thinkTimer: ReturnType<typeof setTimeout> | null = null
+let dragOffsetX = 0
+let dragOffsetY = 0
+let activePointerId: number | null = null
 
-const prompts = ['总结当前笔记', '帮我画个知识图谱', '查找相似内容']
+const prompts: { label: string; mode: AgentMode; message: string }[] = [
+  { label: '总结当前笔记', mode: 'chat', message: '总结当前笔记的要点' },
+  { label: '生成复习提纲', mode: 'outline', message: '帮我整理一份复习提纲' },
+  { label: '出几道练习题', mode: 'quiz', message: '帮我出几道自测练习题' },
+  { label: '梳理相关关联', mode: 'chat', message: '梳理相关知识与关联内容' },
+]
+
+const agentStyle = computed(() => {
+  if (!pos.value) {
+    return {
+      right: '28px',
+      bottom: '32px',
+      left: 'auto',
+      top: 'auto',
+    }
+  }
+  return {
+    left: `${pos.value.left}px`,
+    top: `${pos.value.top}px`,
+    right: 'auto',
+    bottom: 'auto',
+  }
+})
+
+function clampPos(left: number, top: number): FabPos {
+  const maxLeft = Math.max(8, window.innerWidth - FAB_SIZE - 8)
+  const maxTop = Math.max(8, window.innerHeight - FAB_SIZE - 8)
+  return {
+    left: Math.min(Math.max(8, left), maxLeft),
+    top: Math.min(Math.max(8, top), maxTop),
+  }
+}
+
+function readStoredPos(): FabPos | null {
+  try {
+    const raw = localStorage.getItem(POS_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as FabPos
+    if (typeof parsed.left !== 'number' || typeof parsed.top !== 'number') return null
+    return clampPos(parsed.left, parsed.top)
+  } catch {
+    return null
+  }
+}
+
+function savePos() {
+  if (!pos.value) return
+  localStorage.setItem(POS_KEY, JSON.stringify(pos.value))
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (e.button !== 0) return
+  const target = e.currentTarget as HTMLElement
+  const rect = target.getBoundingClientRect()
+
+  if (!pos.value) {
+    pos.value = { left: rect.left, top: rect.top }
+  }
+
+  dragging.value = true
+  moved.value = false
+  dragOffsetX = e.clientX - rect.left
+  dragOffsetY = e.clientY - rect.top
+  activePointerId = e.pointerId
+
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!dragging.value || e.pointerId !== activePointerId) return
+  const next = clampPos(e.clientX - dragOffsetX, e.clientY - dragOffsetY)
+  const prev = pos.value
+  if (
+    prev &&
+    (Math.abs(next.left - prev.left) > DRAG_THRESHOLD ||
+      Math.abs(next.top - prev.top) > DRAG_THRESHOLD)
+  ) {
+    moved.value = true
+  }
+  pos.value = next
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (e.pointerId !== activePointerId) return
+  dragging.value = false
+  activePointerId = null
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerUp)
+  if (moved.value) savePos()
+}
+
+function onFabClick() {
+  if (moved.value) {
+    moved.value = false
+    return
+  }
+  openDrawer()
+}
+
+function onResize() {
+  if (!pos.value) return
+  pos.value = clampPos(pos.value.left, pos.value.top)
+  savePos()
+}
+
+onMounted(() => {
+  pos.value = readStoredPos()
+  window.addEventListener('resize', onResize)
+  window.addEventListener('agent:ask', onAgentAsk)
+})
 
 function escapeHtml(str: string): string {
   return str
@@ -159,107 +316,64 @@ function clearTimers() {
   }
 }
 
-function buildAnswer(question: string): string {
-  const noteHint = route.path.startsWith('/note/')
-    ? '基于当前笔记上下文，'
-    : '基于知识库检索结果，'
-
-  if (question.includes('总结')) {
-    return `${noteHint}我整理了如下要点：
-
-## 核心结论
-- 树与二叉树是层次化数据结构的基础
-- 遍历方式决定了算法应用场景
-- 平衡结构能保证查找的稳定复杂度
-
-## 代码示例
-\`\`\`ts
-function inorder(root: TreeNode | null): number[] {
-  if (!root) return []
-  return [...inorder(root.left), root.val, ...inorder(root.right)]
-}
-\`\`\`
-
-如果你需要，我还可以继续生成复习提纲或出几道练习题。`
-  }
-
-  if (question.includes('知识图谱') || question.includes('图谱')) {
-    return `${noteHint}我已抽取关键实体与关系：
-
-\`数据结构 → 树 → 二叉树\`  
-\`算法 → 遍历 → 递归\`
-
-建议下一步打开「知识图谱」大屏查看力引导可视化。正在为你跳转…`
-  }
-
-  if (question.includes('相似')) {
-    return `${noteHint}为你找到 3 篇相似笔记：
-
-1. **二叉树遍历算法详解** — 相似度 92%
-2. **红黑树核心思想解读** — 相似度 84%
-3. **数据结构入门：线性表与链表** — 相似度 76%
-
-可以点击笔记广场卡片继续快速阅读。`
-  }
-
-  return `${noteHint}关于「${question}」，我建议从定义、复杂度与典型例题三条线展开。
-
-\`\`\`js
-// 快速自测：层序遍历
-const bfs = (root) => {
-  if (!root) return []
-  const q = [root], res = []
-  while (q.length) {
-    const n = q.shift()
-    res.push(n.val)
-    if (n.left) q.push(n.left)
-    if (n.right) q.push(n.right)
-  }
-  return res
-}
-\`\`\`
-
-还想让我继续细化哪一部分？`
+function openNote(noteId: string) {
+  if (!noteId) return
+  drawer.value = false
+  router.push(`/note/${noteId}`)
 }
 
-function typewrite(full: string) {
-  return new Promise<void>((resolve) => {
-    const idx = messages.value.length - 1
-    let i = 0
-    timer = setInterval(() => {
-      messages.value[idx].content += full[i]
-      i += 1
-      scrollBottom()
-      if (i >= full.length) {
-        clearTimers()
-        busy.value = false
-        resolve()
-      }
-    }, 16)
-  })
-}
-
-async function ask(question: string) {
+async function ask(question: string, mode: AgentMode = 'chat', noteId?: string) {
   if (!question.trim() || busy.value) return
   busy.value = true
   messages.value.push({ role: 'user', content: question.trim() })
   messages.value.push({ role: 'assistant', content: '', thinking: true })
   await scrollBottom()
 
-  await new Promise<void>((resolve) => {
-    thinkTimer = setTimeout(() => resolve(), 1500)
-  })
-
   const last = messages.value[messages.value.length - 1]
-  last.thinking = false
-  last.content = ''
+  let firstDelta = true
 
-  const answer = buildAnswer(question)
-  await typewrite(answer)
-
-  if (question.includes('知识图谱') || question.includes('图谱')) {
-    setTimeout(() => router.push('/graph'), 600)
-  }
+  await streamAgent(
+    {
+      message: question.trim(),
+      noteId: noteId || currentNoteId.value || undefined,
+      sessionId: sessionId.value || undefined,
+      mode,
+    },
+    {
+      onMeta: (meta) => {
+        last.sources = meta.sources || []
+        if (meta.sessionId) {
+          sessionId.value = meta.sessionId
+          localStorage.setItem(SESSION_KEY, meta.sessionId)
+        }
+      },
+      onDelta: (delta) => {
+        if (!delta) return
+        if (firstDelta) {
+          last.thinking = false
+          firstDelta = false
+        }
+        last.content += delta
+        scrollBottom()
+      },
+      onDone: (sid) => {
+        if (sid) {
+          sessionId.value = sid
+          localStorage.setItem(SESSION_KEY, sid)
+        }
+        if (firstDelta) {
+          last.thinking = false
+          last.content = '（暂无回答）'
+        }
+        busy.value = false
+      },
+      onError: () => {
+        last.thinking = false
+        last.content = '抱歉，助手暂时连不上后端服务，请确认后端已启动后重试。'
+        busy.value = false
+      },
+    },
+  )
 }
 
 function send() {
@@ -268,23 +382,60 @@ function send() {
   ask(q)
 }
 
-function runPrompt(prompt: string) {
-  ask(prompt)
+function runPrompt(item: { label: string; mode: AgentMode; message: string }) {
+  ask(item.message, item.mode)
 }
 
-onBeforeUnmount(clearTimers)
+/**
+ * 外部页面唤起助手：
+ * - greet：仅打开抽屉，由 Copilot 发出开场白（不自动代用户提问）
+ * - message：打开后立即以用户消息发起问答
+ */
+function onAgentAsk(ev: Event) {
+  const detail = (
+    ev as CustomEvent<{ message?: string; greet?: string; mode?: AgentMode; noteId?: string }>
+  ).detail
+  if (!detail) return
+  openDrawer()
+  if (detail.greet?.trim()) {
+    messages.value.push({ role: 'assistant', content: detail.greet.trim() })
+    scrollBottom()
+    return
+  }
+  if (!detail.message?.trim()) return
+  ask(detail.message, detail.mode || 'chat', detail.noteId)
+}
+
+onBeforeUnmount(() => {
+  clearTimers()
+  window.removeEventListener('resize', onResize)
+  window.removeEventListener('agent:ask', onAgentAsk)
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerUp)
+})
 </script>
 
 <style scoped lang="scss">
 .ai-agent {
   position: fixed;
-  right: 28px;
-  bottom: 32px;
   z-index: 40;
+  touch-action: none;
+  user-select: none;
+
+  &.dragging {
+    cursor: grabbing;
+
+    .ai-fab {
+      transform: scale(1.06);
+      box-shadow: 0 14px 32px rgba(22, 119, 255, 0.5);
+    }
+  }
 }
 
 .fab-wrap {
   position: relative;
+  cursor: grab;
 }
 
 .fab-tip {
@@ -320,12 +471,12 @@ onBeforeUnmount(clearTimers)
   border-radius: 50%;
   background: linear-gradient(145deg, #69b1ff, #1677ff 50%, #6d28d9);
   color: #fff;
-  cursor: pointer;
+  cursor: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 10px 28px rgba(22, 119, 255, 0.4);
-  transition: transform 0.25s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
 
   &:hover {
     transform: translateY(-2px) scale(1.04);
@@ -494,6 +645,41 @@ onBeforeUnmount(clearTimers)
   }
   100% {
     content: '...';
+  }
+}
+
+.source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  max-width: 92%;
+}
+
+.source-item {
+  padding: 8px 10px;
+  border: 1px solid #d6e4ff;
+  border-radius: 10px;
+  background: #f5f9ff;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(22, 119, 255, 0.15);
+  }
+
+  .source-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1d4ed8;
+    line-height: 1.5;
+  }
+
+  .source-meta {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--color-text-secondary);
   }
 }
 

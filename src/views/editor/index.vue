@@ -8,9 +8,35 @@
         maxlength="80"
         show-word-limit
       />
-      <el-select v-model="form.category" placeholder="分类" style="width: 140px">
-        <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+      <el-select
+        v-model="form.subjectId"
+        class="category-select"
+        placeholder="学科"
+        filterable
+        style="width: 140px"
+        @change="onSubjectChange"
+      >
+        <el-option v-for="s in subjects" :key="s.id" :label="s.name" :value="s.id">
+          <span class="opt-color" :style="{ background: s.color }" />
+          <span>{{ s.name }}</span>
+        </el-option>
       </el-select>
+      <el-select
+        v-model="form.topic"
+        class="category-select"
+        placeholder="细分主题"
+        filterable
+        allow-create
+        default-first-option
+        style="width: 160px"
+        :disabled="!form.subjectId"
+        @change="onTopicChange"
+      >
+        <el-option v-for="t in currentTopics" :key="t.id" :label="t.name" :value="t.name" />
+      </el-select>
+      <el-button plain :icon="FolderAdd" title="管理分类" @click="router.push('/categories')">
+        分类
+      </el-button>
       <el-select
         v-model="form.tags"
         multiple
@@ -48,37 +74,106 @@
     </div>
 
     <div class="footer-bar card">
+      <el-upload
+        :show-file-list="false"
+        :http-request="onUploadCover"
+        accept="image/*"
+      >
+        <el-button plain :loading="uploading">上传封面(OSS)</el-button>
+      </el-upload>
+      <span v-if="form.cover" class="cover-tip">已设置封面</span>
       <el-button :loading="savingDraft" @click="save('draft')">保存草稿</el-button>
-      <el-button type="primary" :loading="publishing" @click="save('published')">发布笔记</el-button>
+      <el-button type="primary" :loading="publishing" @click="save('published')">提交发布(待审)</el-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/atom-one-dark.css'
-import { MagicStick, Share } from '@element-plus/icons-vue'
+import { FolderAdd, MagicStick, Share } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { fetchAiSummary, saveNoteApi } from '@/api/note'
+import {
+  ensureTopicApi,
+  fetchCategoryList,
+  getSubjects,
+  getTopicsBySubject,
+  type NoteCategory,
+} from '@/api/category'
+import { saveNoteApi } from '@/api/note'
+import { uploadFile } from '@/api/upload'
+import request, { type ApiResponse } from '@/utils/request'
 
 const router = useRouter()
 let vditor: Vditor | null = null
 
-const categories = ['数据结构', '算法', '前端', '后端', '随笔']
-const tagOptions = ['链表', '树', '二叉树', '图', 'DP', '排序', '哈希']
+const categoryList = ref<NoteCategory[]>([])
+const subjects = computed(() => getSubjects(categoryList.value))
+const currentTopics = computed(() =>
+  form.subjectId ? getTopicsBySubject(categoryList.value, form.subjectId) : [],
+)
+
+const tagOptions = [
+  '链表',
+  '矩阵',
+  '力学',
+  '词汇',
+  '供需',
+  '需求',
+  '近代史',
+  'UI',
+  '复盘',
+  'TCP',
+]
 
 const form = reactive({
   title: '',
-  category: '数据结构',
-  tags: ['树'] as string[],
+  subjectId: '',
+  topic: '',
+  tags: ['链表'] as string[],
   isPublic: true,
-  content: `# 二叉树笔记\n\n## 定义\n\n二叉树是每个节点最多有两个子树的树结构。\n\n\`\`\`ts\ninterface TreeNode {\n  val: number\n  left: TreeNode | null\n  right: TreeNode | null\n}\n\`\`\`\n`,
+  cover: '',
+  content: `# 跨学科知识笔记\n\n## 今日主题\n\n记录一个知识点：定义、例题与个人理解。\n\n## 要点\n\n- 属于哪个学科？\n- 细分主题是什么？\n- 如何用自己的话讲清楚？\n`,
 })
+const uploading = ref(false)
+
+async function loadCategories() {
+  const res = await fetchCategoryList()
+  categoryList.value = res.data
+  const first = subjects.value[0]
+  if (!form.subjectId && first) {
+    form.subjectId = first.id
+  }
+  const topics = getTopicsBySubject(categoryList.value, form.subjectId)
+  if (!form.topic || !topics.some((t) => t.name === form.topic)) {
+    form.topic = topics[0]?.name || ''
+  }
+}
+
+function onSubjectChange() {
+  const topics = getTopicsBySubject(categoryList.value, form.subjectId)
+  form.topic = topics[0]?.name || ''
+}
+
+async function onTopicChange(value: string) {
+  const name = String(value || '').trim()
+  if (!name || !form.subjectId) return
+  if (currentTopics.value.some((t) => t.name === name)) return
+  try {
+    const res = await ensureTopicApi(form.subjectId, name)
+    categoryList.value = [...categoryList.value, res.data]
+    form.topic = res.data.name
+    ElMessage.success(`已在当前学科下新建细分「${res.data.name}」`)
+  } catch (e) {
+    ElMessage.error((e as Error).message || '创建细分失败')
+    form.topic = currentTopics.value[0]?.name || ''
+  }
+}
 
 const previewHtml = ref('')
 const summarizing = ref(false)
@@ -115,6 +210,7 @@ function renderPreview(value: string) {
 }
 
 onMounted(async () => {
+  await loadCategories()
   await nextTick()
   vditor = new Vditor('vditor', {
     height: '100%',
@@ -139,13 +235,41 @@ onBeforeUnmount(() => {
 async function aiSummary() {
   summarizing.value = true
   try {
-    const res = await fetchAiSummary()
-    await ElMessageBox.alert(res.data.summary, 'AI 一键总结', {
+    const subjectName = subjects.value.find((s) => s.id === form.subjectId)?.name || ''
+    const content = vditor?.getValue() || form.content
+    const res = await request.post<any, { data: ApiResponse<any> }>('/notes/ai-structure', {
+      title: form.title || '未命名笔记',
+      subject: subjectName,
+      topic: form.topic,
+      content,
+    })
+    const data = res.data.data || {}
+    const tags = Array.isArray(data.tags) ? data.tags.join('、') : ''
+    const points = Array.isArray(data.keyPoints) ? data.keyPoints.map((x: string) => `• ${x}`).join('\n') : ''
+    const text = `${data.summary || ''}\n\n推荐标签：${tags}\n\n知识要点：\n${points}\n\n来源：${data.source || 'spring-ai'}`
+    if (Array.isArray(data.tags) && data.tags.length) {
+      form.tags = Array.from(new Set([...form.tags, ...data.tags])).slice(0, 8)
+    }
+    await ElMessageBox.alert(text, 'AI 结构化总结（非闲聊）', {
       confirmButtonText: '知道了',
       customClass: 'ai-summary-box',
     })
   } finally {
     summarizing.value = false
+  }
+}
+
+async function onUploadCover(option: any) {
+  uploading.value = true
+  try {
+    const res = await uploadFile(option.file as File, 'cover')
+    form.cover = res.data.url
+    ElMessage.success('封面上传成功')
+    option.onSuccess?.(res)
+  } catch (e) {
+    option.onError?.(e)
+  } finally {
+    uploading.value = false
   }
 }
 
@@ -159,19 +283,30 @@ async function save(status: 'draft' | 'published') {
     ElMessage.warning('请先填写标题')
     return
   }
+  const subjectName = subjects.value.find((s) => s.id === form.subjectId)?.name
+  if (!subjectName) {
+    ElMessage.warning('请选择学科')
+    return
+  }
+  if (!form.topic.trim()) {
+    ElMessage.warning('请选择或新建细分主题')
+    return
+  }
   const content = vditor?.getValue() || form.content
   if (status === 'draft') savingDraft.value = true
   else publishing.value = true
   try {
     await saveNoteApi({
       title: form.title,
-      category: form.category,
+      subject: subjectName,
+      topic: form.topic,
       tags: form.tags,
       isPublic: form.isPublic,
       content,
       status,
+      cover: form.cover || undefined,
     })
-    ElMessage.success(status === 'draft' ? '草稿已保存' : '笔记发布成功')
+    ElMessage.success(status === 'draft' ? '草稿已保存' : '已提交，等待管理员审核')
   } finally {
     savingDraft.value = false
     publishing.value = false
@@ -180,6 +315,11 @@ async function save(status: 'draft' | 'published') {
 </script>
 
 <style scoped lang="scss">
+.cover-tip {
+  font-size: 13px;
+  color: var(--color-text-secondary, #64748b);
+}
+
 .editor-page {
   display: flex;
   flex-direction: column;
@@ -214,6 +354,15 @@ async function save(status: 'draft' | 'published') {
     display: flex;
     gap: 8px;
   }
+}
+
+.opt-color {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: middle;
 }
 
 .editor-body {

@@ -1,0 +1,47 @@
+{
+  "references": [
+    {
+      "id": 1,
+      "fact": "智能体提供对话接口 POST /api/agent/chat 与流式接口 POST /api/agent/chat/stream，匿名可访问，内部仅检索 status=published 且公开的笔记，待审核/草稿/私有笔记不进入回答来源。",
+      "sources": [{"source": "backend/src/main/java/com/noteai/agent/AgentController.java", "locator": "类与两个端点", "evidence": "chat 与 chatStream 两个 @PostMapping；AgentService.prepare 检索公开已发布笔记；LoginInterceptor 放行两个路径。"}],
+      "kind": "direct",
+      "status": "已实现"
+    },
+    {
+      "id": 2,
+      "fact": "检索召回采用二字词（bigram）匹配标题/摘要/学科/主题/标签，按命中权重排序取前 5 篇；当前浏览笔记的标题、学科主题、摘要、标签与正文片段作为上下文携带。",
+      "sources": [{"source": "backend/src/main/java/com/noteai/agent/AgentTools.java", "locator": "searchPublic/score/bigrams/renderNoteBrief", "evidence": "bigrams 生成二元组，score 统计标题与字段命中，renderNoteBrief 拼上下文。"}],
+      "kind": "direct",
+      "status": "已实现"
+    },
+    {
+      "id": 3,
+      "fact": "支持三种回答模式：chat 普通问答、outline 复习提纲（核心概念→关键要点→典型应用→易错点）、quiz 练习题（3~5 道单选 + 参考答案与解析）；模式可前端指定，也按消息意图识别。",
+      "sources": [{"source": "backend/src/main/java/com/noteai/agent/AgentService.java", "locator": "resolveMode/buildPrompt/fallbackOutline/fallbackQuiz", "evidence": "outline 提纲分层；quiz 单选题与参考答案解析；chat 归纳总结。"}],
+      "kind": "direct",
+      "status": "已实现"
+    },
+    {
+      "id": 4,
+      "fact": "多轮对话最近 10 条消息存 Redis，Redis 不可用时降级为内存会话；大模型不可用或调用异常时自动降级本地规则文本，流式按句分段推送，保证演示链路可用。",
+      "sources": [{"source": "backend/src/main/java/com/noteai/agent/AgentMemoryService.java", "locator": "history/record/persist", "evidence": "MAX_MESSAGES=10，Redis 读写失败走 memoryFallback；AgentService.streamChat 订阅 onError 降级。"}],
+      "kind": "direct",
+      "status": "已实现"
+    },
+    {
+      "id": 5,
+      "fact": "图谱联动：前端点击知识图谱节点，经 agent:ask 全局事件唤起助手抽屉，并以概念名发起问答解释关联知识。",
+      "sources": [{"source": "src/views/graph/index.vue", "locator": "onNodeClick", "evidence": "chart.on('click', onNodeClick)，dispatch CustomEvent agent:ask；AiAgent.vue 监听该事件打开抽屉并 ask。"}],
+      "kind": "direct",
+      "status": "已实现"
+    },
+    {
+      "id": 6,
+      "fact": "技术栈：后端 Spring Boot 3.3 + Spring AI（ChatModel/ChatClient 编排），前端 Vue3，对话结果经 SSE 逐段流式渲染。",
+      "sources": [{"source": "backend/pom.xml", "locator": "spring-ai-openai-spring-boot-starter", "evidence": "spring-ai 依赖；AgentService 用 ChatClient.create(model).stream().content()；前端 src/api/agent.ts streamAgent 解析 SSE。"}],
+      "kind": "direct",
+      "status": "已实现"
+    }
+  ],
+  "gaps": ["尚未接入真实大模型 API Key 时回答走本地规则降级；图谱节点数据当前为前端 mock，概念邻居落库为后续方向。"]
+}

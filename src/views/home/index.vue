@@ -17,6 +17,54 @@
       </button>
     </div>
 
+    <div class="category-bar">
+      <span class="bar-label">学科</span>
+      <button
+        type="button"
+        class="cat-chip"
+        :class="{ active: !activeSubject }"
+        @click="selectSubject('')"
+      >
+        全部
+      </button>
+      <button
+        v-for="cat in subjects"
+        :key="cat.id"
+        type="button"
+        class="cat-chip"
+        :class="{ active: activeSubject === cat.name }"
+        @click="selectSubject(cat.name)"
+      >
+        <span class="dot" :style="{ background: cat.color }" />
+        {{ cat.name }}
+      </button>
+      <button type="button" class="cat-manage" @click="router.push('/categories')">
+        管理分类
+      </button>
+    </div>
+
+    <div v-if="activeSubject && topicOptions.length" class="category-bar topic-bar">
+      <span class="bar-label">细分</span>
+      <button
+        type="button"
+        class="cat-chip soft"
+        :class="{ active: !activeTopic }"
+        @click="selectTopic('')"
+      >
+        全部
+      </button>
+      <button
+        v-for="topic in topicOptions"
+        :key="topic.id"
+        type="button"
+        class="cat-chip soft"
+        :class="{ active: activeTopic === topic.name }"
+        @click="selectTopic(topic.name)"
+      >
+        {{ topic.name }}
+      </button>
+    </div>
+
     <transition name="console-slide">
       <div v-if="aiConsoleVisible" class="ai-console">
         <div
@@ -78,6 +126,7 @@
             <h3 class="title">{{ item.title }}</h3>
             <p class="summary">{{ item.summary }}</p>
             <div class="tags">
+              <span class="capsule-tag category-tag">{{ noteCategoryLabel(item) }}</span>
               <span v-for="tag in item.tags" :key="tag" class="capsule-tag">{{ tag }}</span>
             </div>
             <div class="meta">
@@ -152,6 +201,7 @@
           <span>{{ formatDate(previewNote.createdAt) }}</span>
         </div>
         <div class="tags">
+          <span class="capsule-tag category-tag">{{ noteCategoryLabel(previewNote) }}</span>
           <span v-for="tag in previewNote.tags" :key="tag" class="capsule-tag">{{ tag }}</span>
         </div>
 
@@ -177,7 +227,14 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Close, CollectionTag, Search, Star } from '@element-plus/icons-vue'
 import MarkdownIt from 'markdown-it'
-import { fetchAiSummary, fetchNoteList, type NoteItem } from '@/api/note'
+import {
+  fetchCategoryList,
+  getSubjects,
+  getTopicsBySubject,
+  type NoteCategory,
+} from '@/api/category'
+import { fetchAiSummary, fetchNoteList, noteCategoryLabel, type NoteItem } from '@/api/note'
+import { coverBySubject } from '@/utils/coverBySubject'
 
 const GRADIENTS = [
   'linear-gradient(135deg, #a8c0ff 0%, #3f2b96 100%)',
@@ -190,16 +247,6 @@ const GRADIENTS = [
   'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
 ]
 
-const UNSPLASH = [
-  'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1555949963-aa79dcee981c?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1504639725590-34d0984388bd?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1484417894907-623942c8ee29?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1526378722484-bd91ca387e72?auto=format&fit=crop&w=800&q=80',
-]
 
 const AI_CONSOLE_TEXT = [
   '⚙️ 正在解析自然语言...',
@@ -212,6 +259,14 @@ const router = useRouter()
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
 
 const keyword = ref('')
+const activeSubject = ref('')
+const activeTopic = ref('')
+const categoryList = ref<NoteCategory[]>([])
+const subjects = computed(() => getSubjects(categoryList.value))
+const topicOptions = computed(() => {
+  const subject = subjects.value.find((s) => s.name === activeSubject.value)
+  return subject ? getTopicsBySubject(categoryList.value, subject.id) : []
+})
 const loading = ref(false)
 const list = ref<NoteItem[]>([])
 const page = ref(1)
@@ -232,9 +287,11 @@ const aiConsoleDone = ref(false)
 const aiConsoleLines = ref([...AI_CONSOLE_TEXT])
 let consoleTimers: ReturnType<typeof setTimeout>[] = []
 
-const previewHtml = computed(() =>
-  previewNote.value ? md.render(previewNote.value.content.slice(0, 800) + '\n\n…') : '',
-)
+const previewHtml = computed(() => {
+  if (!previewNote.value) return ''
+  const source = previewNote.value.content || previewNote.value.summary || ''
+  return md.render(source.slice(0, 800) + '\n\n…')
+})
 
 function coverStyle(item: NoteItem, index: number) {
   const seed = Number(item.id.replace(/\D/g, '')) || index
@@ -242,8 +299,11 @@ function coverStyle(item: NoteItem, index: number) {
 }
 
 function coverImage(item: NoteItem, index: number) {
+  // 优先用后端封面；若是占位图则按学科换匹配图
+  const raw = (item.cover || '').trim()
   const seed = Number(item.id.replace(/\D/g, '')) || index
-  return UNSPLASH[seed % UNSPLASH.length]
+  if (raw && !/placehold\.co/i.test(raw)) return raw
+  return coverBySubject(item.subject, seed)
 }
 
 function onCoverError(e: Event) {
@@ -268,13 +328,12 @@ async function loadData(options?: { soft?: boolean }) {
       page: page.value,
       pageSize: pageSize.value,
       keyword: keyword.value,
+      subject: activeSubject.value,
+      topic: activeTopic.value,
+      mine: !!route.meta.mine,
     })
-    let data = res.data.list
-    if (route.meta.mine) {
-      data = data.filter((_, idx) => idx % 2 === 0)
-    }
-    list.value = data
-    total.value = route.meta.mine ? Math.ceil(res.data.total / 2) : res.data.total
+    list.value = res.data.list
+    total.value = res.data.total
   } finally {
     loading.value = false
     listRefreshing.value = false
@@ -284,6 +343,26 @@ async function loadData(options?: { soft?: boolean }) {
 function handleSearch() {
   page.value = 1
   loadData()
+}
+
+function selectSubject(name: string) {
+  if (activeSubject.value === name) return
+  activeSubject.value = name
+  activeTopic.value = ''
+  page.value = 1
+  loadData({ soft: true })
+}
+
+function selectTopic(name: string) {
+  if (activeTopic.value === name) return
+  activeTopic.value = name
+  page.value = 1
+  loadData({ soft: true })
+}
+
+async function loadCategories() {
+  const res = await fetchCategoryList()
+  categoryList.value = res.data
 }
 
 function clearKeyword() {
@@ -361,7 +440,10 @@ function goFullDetail() {
   router.push(`/note/${previewNote.value.id}`)
 }
 
-onMounted(loadData)
+onMounted(async () => {
+  await loadCategories()
+  await loadData()
+})
 
 watch(
   () => route.fullPath,
@@ -432,6 +514,84 @@ onBeforeUnmount(clearConsoleTimers)
   border-radius: 50%;
   color: #6b7280;
   cursor: pointer;
+}
+
+.category-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  &.topic-bar {
+    margin-top: -4px;
+    margin-bottom: 18px;
+  }
+}
+
+.bar-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin-right: 2px;
+}
+
+.cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  &:hover {
+    border-color: #91caff;
+    color: var(--color-primary);
+  }
+
+  &.soft {
+    background: #f8fafc;
+  }
+
+  &.active {
+    background: rgba(22, 119, 255, 0.08);
+    border-color: #91caff;
+    color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(22, 119, 255, 0.08);
+    font-weight: 600;
+  }
+}
+
+.cat-manage {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(22, 119, 255, 0.06);
+  }
 }
 
 .ai-search-btn {
@@ -683,6 +843,11 @@ onBeforeUnmount(clearConsoleTimers)
   line-height: 1;
   background: #e6f4ff;
   color: #0958d9;
+
+  &.category-tag {
+    background: #f3e8ff;
+    color: #6d28d9;
+  }
 }
 
 .meta {

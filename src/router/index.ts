@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 
-const STUDENT_PATH_PREFIXES = ['/home', '/my-notes', '/graph', '/editor', '/note']
+const STUDENT_PATH_PREFIXES = ['/home', '/my-notes', '/graph', '/editor', '/note', '/categories']
 
 function getRole() {
   return localStorage.getItem('userRole') || 'student'
@@ -56,6 +56,12 @@ const router = createRouter({
           name: 'Graph',
           component: () => import('@/views/graph/index.vue'),
           meta: { title: '知识图谱', roles: ['student'] },
+        },
+        {
+          path: 'categories',
+          name: 'Categories',
+          component: () => import('@/views/category/index.vue'),
+          meta: { title: '笔记分类', roles: ['student'] },
         },
         {
           path: 'admin/users',

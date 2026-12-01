@@ -46,17 +46,23 @@ request.interceptors.response.use(
   },
   (error) => {
     const status = error.response?.status
+    const backendMsg = error.response?.data?.message
+    const isProxyDown =
+      error.code === 'ECONNREFUSED' ||
+      /ECONNREFUSED|Network Error|proxy/i.test(String(error.message || ''))
     const msg =
-      error.response?.data?.message ||
-      (status === 401
-        ? '登录已过期，请重新登录'
-        : status === 403
-          ? '没有权限访问'
-          : status === 404
-            ? '资源不存在'
-            : status >= 500
-              ? '服务器错误'
-              : error.message || '网络异常')
+      backendMsg ||
+      (isProxyDown
+        ? '后端未启动：请先开 Express(3001) 或 Spring Boot(8080)'
+        : status === 401
+          ? '登录已过期，请重新登录'
+          : status === 403
+            ? '没有权限访问'
+            : status === 404
+              ? '资源不存在'
+              : status >= 500
+                ? '服务器错误（请确认后端已启动且代理端口正确）'
+                : error.message || '网络异常')
 
     ElMessage.error(msg)
 
@@ -66,7 +72,7 @@ request.interceptors.response.use(
       window.location.hash = '#/login'
     }
 
-    return Promise.reject(error)
+    return Promise.reject(new Error(msg))
   },
 )
 

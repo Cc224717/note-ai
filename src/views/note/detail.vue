@@ -28,10 +28,14 @@
             <el-divider direction="vertical" />
             <span>{{ formatDate(note.createdAt) }}</span>
             <el-divider direction="vertical" />
+            <span class="capsule-tag category-tag">{{ noteCategoryLabel(note) }}</span>
             <span v-for="tag in note.tags" :key="tag" class="capsule-tag">{{ tag }}</span>
           </div>
         </header>
         <div class="markdown-body" v-html="html"></div>
+        <div class="detail-actions">
+          <el-button type="primary" plain @click="openGraph">查看本笔记知识点图谱</el-button>
+        </div>
         <p class="ai-hint">需要 AI 帮忙？点击右下角 NoteAI Copilot ✨</p>
       </article>
     </div>
@@ -40,11 +44,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/atom-one-dark.css'
-import { fetchNoteDetail, type NoteItem } from '@/api/note'
+import { fetchNoteDetail, noteCategoryLabel, type NoteItem } from '@/api/note'
 
 interface TocItem {
   id: string
@@ -53,6 +57,7 @@ interface TocItem {
 }
 
 const route = useRoute()
+const router = useRouter()
 const loading = ref(true)
 const note = ref<NoteItem | null>(null)
 const html = ref('')
@@ -111,6 +116,11 @@ function formatDate(iso: string) {
 
 function scrollTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function openGraph() {
+  if (!note.value?.id) return
+  router.push({ path: '/graph', query: { noteId: note.value.id } })
 }
 
 onMounted(async () => {
@@ -233,10 +243,19 @@ onMounted(async () => {
   font-size: 12px;
   background: #e6f4ff;
   color: #0958d9;
+
+  &.category-tag {
+    background: #f3e8ff;
+    color: #6d28d9;
+  }
+}
+
+.detail-actions {
+  margin-top: 20px;
 }
 
 .ai-hint {
-  margin-top: 28px;
+  margin-top: 16px;
   padding: 12px 14px;
   border-radius: 12px;
   background: #f0f5ff;

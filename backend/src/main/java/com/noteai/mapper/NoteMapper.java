@@ -1,0 +1,110 @@
+package com.noteai.mapper;
+
+import com.noteai.entity.Note;
+import org.apache.ibatis.annotations.*;
+
+import java.util.List;
+import java.util.Map;
+
+@Mapper
+public interface NoteMapper {
+    List<Note> search(Map<String, Object> params);
+
+    int countSearch(Map<String, Object> params);
+
+    @Select("""
+            SELECT n.*,
+                   u.nickname AS author_name, u.avatar AS author_avatar,
+                   s.name AS subject_name, t.name AS topic_name
+            FROM notes n
+            JOIN users u ON u.id = n.author_id
+            JOIN categories s ON s.id = n.subject_id
+            JOIN categories t ON t.id = n.topic_id
+            WHERE n.id = #{id}
+            """)
+    Note findById(String id);
+
+    @Insert("""
+            INSERT INTO notes(id,title,summary,cover,content,author_id,subject_id,topic_id,
+                              is_public,status,likes,favorites,created_at,updated_at)
+            VALUES(#{id},#{title},#{summary},#{cover},#{content},#{authorId},#{subjectId},#{topicId},
+                   #{isPublic},#{status},#{likes},#{favorites},#{createdAt},#{updatedAt})
+            """)
+    int insert(Note note);
+
+    @Update("""
+            UPDATE notes SET title=#{title}, summary=#{summary}, cover=#{cover}, content=#{content},
+              subject_id=#{subjectId}, topic_id=#{topicId}, is_public=#{isPublic}, status=#{status},
+              updated_at=#{updatedAt}
+            WHERE id=#{id}
+            """)
+    int update(Note note);
+
+    @Update("UPDATE notes SET status=#{status}, updated_at=#{updatedAt} WHERE id=#{id}")
+    int updateStatus(@Param("id") String id, @Param("status") String status, @Param("updatedAt") String updatedAt);
+
+    @Select("""
+            SELECT n.*,
+                   u.nickname AS author_name, u.avatar AS author_avatar,
+                   s.name AS subject_name, t.name AS topic_name
+            FROM notes n
+            JOIN users u ON u.id = n.author_id
+            JOIN categories s ON s.id = n.subject_id
+            JOIN categories t ON t.id = n.topic_id
+            ORDER BY n.updated_at DESC
+            """)
+    List<Note> findAllForAdmin();
+
+    @Select("SELECT COUNT(*) FROM notes")
+    int countAll();
+
+    @Select("SELECT COUNT(*) FROM notes WHERE status = #{status}")
+    int countByStatus(String status);
+
+    @Select("""
+            SELECT n.*,
+                   u.nickname AS author_name, u.avatar AS author_avatar,
+                   s.name AS subject_name, t.name AS topic_name
+            FROM notes n
+            JOIN users u ON u.id = n.author_id
+            JOIN categories s ON s.id = n.subject_id
+            JOIN categories t ON t.id = n.topic_id
+            WHERE n.status = 'published' AND n.is_public = 1
+              AND n.id <> #{excludeId}
+              AND (n.subject_id = #{subjectId} OR n.topic_id = #{topicId})
+            ORDER BY n.updated_at DESC
+            LIMIT #{limit}
+            """)
+    List<Note> findRelatedByCategory(@Param("subjectId") String subjectId,
+                                     @Param("topicId") String topicId,
+                                     @Param("excludeId") String excludeId,
+                                     @Param("limit") int limit);
+
+    @Select("""
+            SELECT n.*,
+                   u.nickname AS author_name, u.avatar AS author_avatar,
+                   s.name AS subject_name, t.name AS topic_name
+            FROM notes n
+            JOIN users u ON u.id = n.author_id
+            JOIN categories s ON s.id = n.subject_id
+            JOIN categories t ON t.id = n.topic_id
+            WHERE n.status = 'published' AND n.is_public = 1
+            ORDER BY n.updated_at DESC
+            """)
+    List<Note> findAllPublic();
+
+    @Select("SELECT t.name FROM tags t JOIN note_tags nt ON nt.tag_id=t.id WHERE nt.note_id=#{noteId} ORDER BY t.name")
+    List<String> findTags(String noteId);
+
+    @Delete("DELETE FROM note_tags WHERE note_id=#{noteId}")
+    int clearTags(String noteId);
+
+    @Select("SELECT id FROM tags WHERE name=#{name}")
+    String findTagId(String name);
+
+    @Insert("INSERT INTO tags(id,name) VALUES(#{id},#{name})")
+    int insertTag(@Param("id") String id, @Param("name") String name);
+
+    @Insert("INSERT INTO note_tags(note_id,tag_id) VALUES(#{noteId},#{tagId})")
+    int linkTag(@Param("noteId") String noteId, @Param("tagId") String tagId);
+}

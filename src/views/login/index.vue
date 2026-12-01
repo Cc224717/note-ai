@@ -13,9 +13,9 @@
               极简科技风知识笔记平台。沉淀灵感、AI 总结、图谱连结，一站完成。
             </p>
             <ul class="features">
-              <li>Markdown 沉浸式写作</li>
-              <li>AI 一键总结与智能检索</li>
-              <li>知识节点可视化探索</li>
+              <li class="feature-item">Markdown 沉浸式写作</li>
+              <li class="feature-item">AI 一键总结与智能检索</li>
+              <li class="feature-item">知识节点可视化探索</li>
             </ul>
           </div>
         </div>
@@ -73,7 +73,7 @@
               {{ isRegister ? '去登录' : '去注册' }}
             </el-button>
           </div>
-          <p class="hint">演示提示：账号含 admin 可直接以管理员身份登录</p>
+          <p class="hint">演示账号：admin / 123456（管理员），alice / 123456（学生）</p>
         </div>
       </section>
     </div>
@@ -163,6 +163,9 @@ async function handleSubmit() {
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(15, 23, 42, 0.16);
   background: #fff;
+  opacity: 0;
+  transform: translateY(16px);
+  animation: shell-enter 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.05s forwards;
 }
 
 .hero-pane {
@@ -203,6 +206,7 @@ async function handleSubmit() {
   border-radius: 50%;
   filter: blur(2px);
   opacity: 0.5;
+  will-change: transform;
 }
 
 .orb-a {
@@ -211,7 +215,7 @@ async function handleSubmit() {
   background: #1677ff;
   top: -50px;
   right: -30px;
-  animation: float 8s ease-in-out infinite;
+  animation: float-pulse 9s ease-in-out infinite;
 }
 
 .orb-b {
@@ -220,7 +224,8 @@ async function handleSubmit() {
   background: #7c3aed;
   bottom: 50px;
   left: 24px;
-  animation: float 10s ease-in-out infinite reverse;
+  animation: float-pulse 10s ease-in-out infinite reverse;
+  animation-delay: -3s;
 }
 
 .hero-copy {
@@ -255,17 +260,34 @@ h1 {
   display: grid;
   gap: 10px;
 
-  li {
+  .feature-item {
     padding: 10px 14px;
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.1);
     border: 1px solid rgba(255, 255, 255, 0.16);
     font-size: 14px;
-    transition: background var(--transition), transform var(--transition);
+    opacity: 0;
+    transform: translateY(12px);
+    animation: feature-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transition:
+      background var(--transition),
+      padding-left var(--transition);
+
+    &:nth-child(1) {
+      animation-delay: 0.35s;
+    }
+
+    &:nth-child(2) {
+      animation-delay: 0.48s;
+    }
+
+    &:nth-child(3) {
+      animation-delay: 0.61s;
+    }
 
     &:hover {
       background: rgba(255, 255, 255, 0.16);
-      transform: translateX(4px);
+      padding-left: 18px;
     }
   }
 }
@@ -300,18 +322,26 @@ h1 {
   }
 
   :deep(.el-input__wrapper) {
+    position: relative;
     box-shadow: none !important;
     border-radius: 0;
     background: transparent;
     border-bottom: 1.5px solid #e5e6eb;
     padding-left: 0;
-    transition: border-color var(--transition) !important;
+    transition:
+      border-color 0.3s ease,
+      border-bottom-width 0.3s ease,
+      box-shadow 0.35s ease !important;
   }
 
-  :deep(.el-input__wrapper:hover),
+  :deep(.el-input__wrapper:hover) {
+    border-bottom-color: rgba(22, 119, 255, 0.45);
+  }
+
   :deep(.el-input__wrapper.is-focus) {
     border-bottom-color: var(--color-primary);
-    box-shadow: none !important;
+    border-bottom-width: 2.5px;
+    box-shadow: 0 6px 14px -8px rgba(22, 119, 255, 0.55) !important;
   }
 
   :deep(.el-input__inner) {
@@ -320,6 +350,7 @@ h1 {
 }
 
 .gradient-btn {
+  position: relative;
   width: 100%;
   height: 46px;
   margin-top: 8px;
@@ -333,18 +364,51 @@ h1 {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: linear-gradient(120deg, #1677ff 0%, #6d28d9 100%);
-  background-size: 160% 160%;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(120deg, #1677ff 0%, #3b82f6 35%, #6d28d9 70%, #1677ff 100%);
+  background-size: 220% 220%;
+  background-position: 0% 50%;
   box-shadow: 0 8px 20px rgba(22, 119, 255, 0.28);
   transition:
-    transform var(--transition),
-    box-shadow var(--transition),
-    background-position 0.4s ease;
+    transform 0.2s ease,
+    box-shadow 0.3s ease,
+    background-position 1.2s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgba(255, 255, 255, 0.28) 48%,
+      rgba(255, 255, 255, 0.4) 52%,
+      transparent 65%
+    );
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  > span {
+    position: relative;
+    z-index: 1;
+  }
 
   &:hover:not(:disabled) {
     transform: translateY(-2px);
     background-position: 100% 50%;
     box-shadow: 0 12px 28px rgba(109, 40, 217, 0.3);
+
+    &::after {
+      animation: btn-shine 0.85s ease;
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+    box-shadow: 0 4px 12px rgba(22, 119, 255, 0.22);
   }
 
   &:disabled {
@@ -383,13 +447,44 @@ h1 {
   color: var(--color-text-secondary);
 }
 
-@keyframes float {
-  0%,
-  100% {
+@keyframes shell-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
     transform: translateY(0);
   }
+}
+
+@keyframes float-pulse {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
   50% {
-    transform: translateY(-14px);
+    transform: translateY(-16px) scale(1.08);
+  }
+}
+
+@keyframes feature-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes btn-shine {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(120%);
   }
 }
 
@@ -425,6 +520,51 @@ h1 {
 
   .hero-pane {
     min-height: 240px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-shell,
+  .grid-glow,
+  .orb-a,
+  .orb-b,
+  .feature-item,
+  .gradient-btn.loading,
+  .spinner {
+    animation: none !important;
+  }
+
+  .login-shell,
+  .feature-item {
+    opacity: 1;
+    transform: none;
+  }
+
+  .gradient-btn {
+    transition: none;
+
+    &::after {
+      display: none;
+    }
+
+    &:hover:not(:disabled),
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
+
+  .underline-form {
+    :deep(.el-input__wrapper) {
+      transition: border-color 0.15s ease !important;
+    }
+
+    :deep(.el-input__wrapper.is-focus) {
+      box-shadow: none !important;
+    }
+  }
+
+  .features .feature-item:hover {
+    padding-left: 14px;
   }
 }
 </style>

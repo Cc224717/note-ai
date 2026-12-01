@@ -88,6 +88,17 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem(ROLE_KEY)
   }
 
+  /** 更新本地资料（保存成功后调用） */
+  function updateProfile(info: Pick<UserInfo, 'nickname' | 'avatar'>) {
+    if (!userInfo.value) return
+    userInfo.value = {
+      ...userInfo.value,
+      nickname: info.nickname,
+      avatar: info.avatar,
+    }
+    localStorage.setItem('userInfo', JSON.stringify(userInfo.value))
+  }
+
   return {
     token,
     userInfo,
@@ -98,6 +109,7 @@ export const useUserStore = defineStore('user', () => {
     nickname,
     setAuth,
     setRole,
+    updateProfile,
     logout,
   }
 })
