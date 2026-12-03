@@ -67,6 +67,25 @@
             </button>
           </el-form>
 
+          <div v-if="showOnlineDemo" class="demo-panel">
+            <p class="demo-tip">
+              当前是 GitHub Pages 在线演示站（无后端）。可直接用演示账号登录，或一键进入：
+            </p>
+            <div class="demo-actions">
+              <button type="button" class="demo-btn" :disabled="loading" @click="enterDemo('alice')">
+                学生演示进入
+              </button>
+              <button
+                type="button"
+                class="demo-btn ghost"
+                :disabled="loading"
+                @click="enterDemo('admin')"
+              >
+                管理员演示进入
+              </button>
+            </div>
+          </div>
+
           <div class="switch-row">
             <span>{{ isRegister ? '已有账号？' : '还没有账号？' }}</span>
             <el-button link type="primary" @click="toggleMode">
@@ -81,13 +100,15 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import { Avatar, Lock, User } from '@element-plus/icons-vue'
 import { loginApi, registerApi } from '@/api/auth'
 import { useUserStore } from '@/store/user'
+import { enableDemoMode, isStaticDemoHost, shouldUseDemoApi } from '@/utils/demoMode'
+import { DEMO_USERS } from '@/utils/demoData'
 
 const router = useRouter()
 const route = useRoute()
@@ -96,6 +117,9 @@ const userStore = useUserStore()
 const isRegister = ref(false)
 const loading = ref(false)
 const formRef = ref<FormInstance>()
+
+/** 静态站或已开演示模式时展示一键入口 */
+const showOnlineDemo = computed(() => isStaticDemoHost() || shouldUseDemoApi())
 
 const form = reactive({
   username: '',
@@ -118,11 +142,33 @@ function toggleMode() {
   isRegister.value = !isRegister.value
 }
 
+function goAfterLogin(role: string) {
+  const fallback = role === 'admin' ? '/admin/dashboard' : '/home'
+  const redirect = (route.query.redirect as string) || fallback
+  router.replace(redirect)
+}
+
+async function enterDemo(account: 'alice' | 'admin') {
+  loading.value = true
+  try {
+    enableDemoMode()
+    const info = DEMO_USERS[account].userInfo
+    userStore.setAuth(`demo-token-${info.id}`, { ...info })
+    ElMessage.success(account === 'admin' ? '已进入管理员演示' : '已进入学生演示')
+    goAfterLogin(info.role)
+  } finally {
+    loading.value = false
+  }
+}
+
 async function handleSubmit() {
   if (!formRef.value) return
   await formRef.value.validate()
   loading.value = true
   try {
+    // 静态站上直接启用演示 API，避免 POST 打到 GitHub Pages 报 405
+    if (isStaticDemoHost()) enableDemoMode()
+
     const res = isRegister.value
       ? await registerApi({
           username: form.username,
@@ -132,10 +178,14 @@ async function handleSubmit() {
       : await loginApi({ username: form.username, password: form.password })
 
     userStore.setAuth(res.data.token, res.data.userInfo)
-    ElMessage.success(isRegister.value ? '注册成功' : '登录成功')
-    const fallback = res.data.userInfo.role === 'admin' ? '/admin/dashboard' : '/home'
-    const redirect = (route.query.redirect as string) || fallback
-    router.replace(redirect)
+    ElMessage.success(
+      isRegister.value
+        ? '注册成功'
+        : shouldUseDemoApi()
+          ? '演示登录成功'
+          : '登录成功',
+    )
+    goAfterLogin(res.data.userInfo.role)
   } catch (e) {
     ElMessage.error((e as Error).message || '操作失败')
   } finally {
@@ -428,6 +478,56 @@ h1 {
   border-top-color: #fff;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
+}
+
+.demo-panel {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(22, 119, 255, 0.06);
+  border: 1px solid rgba(22, 119, 255, 0.14);
+}
+
+.demo-tip {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+
+.demo-actions {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.demo-btn {
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #fff;
+  background: #1677ff;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+    opacity: 0.92;
+  }
+
+  &:disabled {
+    opacity: 0.7;
+    cursor: wait;
+  }
+
+  &.ghost {
+    color: #1677ff;
+    background: #fff;
+    border: 1px solid rgba(22, 119, 255, 0.35);
+  }
 }
 
 .switch-row {

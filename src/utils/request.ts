@@ -4,6 +4,8 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios'
 import { ElMessage } from 'element-plus'
+import { shouldUseDemoApi } from '@/utils/demoMode'
+import { resolveDemoRequest } from '@/utils/demoApi'
 
 export interface ApiResponse<T = unknown> {
   code: number
@@ -34,6 +36,34 @@ request.interceptors.request.use(
     }
     // 链路追踪：后端会把同一个 traceId 写入所有日志，排查问题时可按它串联前后端
     config.headers['X-Trace-Id'] = newTraceId()
+
+    // GitHub Pages / 手动演示模式：不打真实网络，走前端假数据
+    if (shouldUseDemoApi()) {
+      config.adapter = async (cfg) => {
+        if (cfg.responseType === 'blob') {
+          const blob = new Blob(['在线演示模式不支持该导出'], {
+            type: 'text/plain;charset=utf-8',
+          })
+          return {
+            data: blob,
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config: cfg,
+            request: {},
+          }
+        }
+        const data = await resolveDemoRequest(cfg)
+        return {
+          data: data ?? { code: 1, message: '演示接口未实现', data: null },
+          status: 200,
+          statusText: 'OK',
+          headers: { 'content-type': 'application/json' },
+          config: cfg,
+          request: {},
+        }
+      }
+    }
     return config
   },
   (error) => Promise.reject(error),

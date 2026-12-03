@@ -66,6 +66,12 @@ function parseSSE(buffer: string): { events: { event: string; data: string }[]; 
 
 /** 智能体流式对话（SSE） */
 export async function streamAgent(payload: AgentChatPayload, handlers: StreamHandlers) {
+  const { shouldUseDemoApi } = await import('@/utils/demoMode')
+  if (shouldUseDemoApi()) {
+    const { demoStreamAgent } = await import('@/utils/demoApi')
+    return demoStreamAgent(payload, handlers)
+  }
+
   const baseURL = request.defaults.baseURL || '/api'
   try {
     const resp = await fetch(`${baseURL}/agent/chat/stream`, {

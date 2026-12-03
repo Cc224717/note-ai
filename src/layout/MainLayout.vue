@@ -10,6 +10,9 @@
       </div>
 
       <div class="header-actions">
+        <span v-if="demoOnline" class="demo-chip" title="GitHub Pages 静态演示，数据为前端假数据">
+          在线演示
+        </span>
         <button
           v-if="userStore.role === 'student'"
           class="write-btn"
@@ -154,6 +157,7 @@ import {
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { logoutApi, updateProfileApi } from '@/api/auth'
+import { shouldUseDemoApi } from '@/utils/demoMode'
 import { useUserStore } from '@/store/user'
 import AiAgent from '@/components/AiAgent.vue'
 
@@ -201,6 +205,7 @@ function buildAvatar(seed: string) {
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const demoOnline = computed(() => shouldUseDemoApi())
 
 const profileVisible = ref(false)
 const savingProfile = ref(false)
@@ -364,6 +369,19 @@ async function handleCommand(cmd: string) {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.demo-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0958d9;
+  background: rgba(22, 119, 255, 0.1);
+  border: 1px solid rgba(22, 119, 255, 0.2);
 }
 
 .write-btn {
