@@ -4,10 +4,15 @@
 
 ## 在线预览
 
-- 网页预览：https://lisiyi25.github.io/note-ai/
-- 代码仓库：https://github.com/lisiyi25/note-ai
+- 在线演示：https://cc224717.github.io/note-ai/
+- 代码仓库：https://github.com/Cc224717/note-ai
 
-> GitHub Pages 为**在线演示站**：无后端时自动启用前端演示数据，可用 `alice/123456`、`admin/123456` 登录进入页面浏览；完整读写与真实 AI 请在本地启动前后端。
+> GitHub Pages 为**在线演示站**（无真实后端）。打开后可直接：
+>
+> - 点 **「学生演示进入」** / **「管理员演示进入」**
+> - 或使用账号 `alice / 123456`（学生）、`admin / 123456`（管理员）
+>
+> 即可进入页面浏览笔记广场、详情、分类、知识图谱与管理端。完整读写、数据库与真实 AI 请在本地启动前后端。
 
 ## 课程文档
 
