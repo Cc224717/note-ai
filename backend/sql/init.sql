@@ -2,6 +2,7 @@
 CREATE DATABASE IF NOT EXISTS note_ai DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE note_ai;
 
+DROP TABLE IF EXISTS operation_logs;
 DROP TABLE IF EXISTS note_tags;
 DROP TABLE IF EXISTS notes;
 DROP TABLE IF EXISTS tags;
@@ -63,6 +64,39 @@ CREATE TABLE note_tags (
   CONSTRAINT fk_nt_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
 );
 
+-- 操作日志表（日志模块）：记录每一次操作的 谁/何时/何处/做了什么/结果/耗时
+CREATE TABLE operation_logs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  trace_id VARCHAR(64) NULL COMMENT '链路ID，可与 logs/*.log 关联',
+  user_id VARCHAR(64) NULL,
+  username VARCHAR(64) NOT NULL DEFAULT 'anonymous',
+  role VARCHAR(16) NULL,
+  module VARCHAR(64) NOT NULL DEFAULT '',
+  action VARCHAR(255) NOT NULL DEFAULT '',
+  op_type VARCHAR(16) NOT NULL DEFAULT 'OTHER',
+  http_method VARCHAR(10) NULL,
+  uri VARCHAR(500) NULL,
+  query_string VARCHAR(1000) NULL,
+  target_id VARCHAR(200) NULL,
+  handler VARCHAR(255) NULL,
+  params TEXT NULL,
+  result_summary VARCHAR(500) NULL,
+  success TINYINT NOT NULL DEFAULT 1,
+  result_code INT NULL,
+  error_message VARCHAR(1000) NULL,
+  error_stack TEXT NULL,
+  ip VARCHAR(64) NULL,
+  user_agent VARCHAR(500) NULL,
+  cost_ms BIGINT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX idx_ol_created (created_at),
+  INDEX idx_ol_user (user_id),
+  INDEX idx_ol_username (username),
+  INDEX idx_ol_module (module),
+  INDEX idx_ol_type (op_type),
+  INDEX idx_ol_success (success),
+  INDEX idx_ol_trace (trace_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='操作日志';
 -- 密码均为 123456 的 SHA-256
 INSERT INTO users (id, username, password_hash, nickname, avatar, role, status, created_at) VALUES
 ('u-admin', 'admin', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', '管理员',

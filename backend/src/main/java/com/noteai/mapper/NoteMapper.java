@@ -93,6 +93,30 @@ public interface NoteMapper {
             """)
     List<Note> findAllPublic();
 
+    @Select("""
+            SELECT n.*,
+                   s.name AS subject_name, t.name AS topic_name
+            FROM notes n
+            LEFT JOIN categories s ON s.id = n.subject_id
+            LEFT JOIN categories t ON t.id = n.topic_id
+            WHERE n.status = 'published'
+            ORDER BY n.updated_at DESC
+            LIMIT #{limit}
+            """)
+    List<Note> findPublishedForGraph(@Param("limit") int limit);
+
+    @Select("""
+            SELECT n.*,
+                   s.name AS subject_name, t.name AS topic_name
+            FROM notes n
+            LEFT JOIN categories s ON s.id = n.subject_id
+            LEFT JOIN categories t ON t.id = n.topic_id
+            WHERE n.topic_id = #{topicId} AND n.status = 'published'
+            ORDER BY n.updated_at DESC
+            LIMIT #{limit}
+            """)
+    List<Note> findPublishedByTopicId(@Param("topicId") String topicId, @Param("limit") int limit);
+
     @Select("SELECT t.name FROM tags t JOIN note_tags nt ON nt.tag_id=t.id WHERE nt.note_id=#{noteId} ORDER BY t.name")
     List<String> findTags(String noteId);
 

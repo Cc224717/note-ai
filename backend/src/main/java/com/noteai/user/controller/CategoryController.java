@@ -2,6 +2,8 @@ package com.noteai.user.controller;
 
 import com.noteai.common.RequireRole;
 import com.noteai.common.Result;
+import com.noteai.log.OperationLog;
+import com.noteai.log.OperationType;
 import com.noteai.user.service.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,6 +39,7 @@ public class CategoryController {
     }
 
     @Operation(summary = "新建/更新分类")
+    @OperationLog(type = OperationType.SAVE)
     @RequireRole({"student", "admin"})
     @PostMapping
     public Result<?> save(@RequestBody Map<String, Object> body) {
@@ -60,6 +63,7 @@ public class CategoryController {
     }
 
     @Operation(summary = "删除分类")
+    @OperationLog(type = OperationType.DELETE)
     @RequireRole({"student", "admin"})
     @DeleteMapping("/{id}")
     public Result<?> delete(@PathVariable String id) {

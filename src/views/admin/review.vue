@@ -22,8 +22,8 @@
         <el-table-column label="操作" width="180">
           <template #default="{ row }">
             <template v-if="row.rawStatus === 'pending'">
-              <el-button link type="success" @click="approve(row)">通过</el-button>
-              <el-button link type="danger" @click="reject(row)">驳回</el-button>
+              <el-button link type="success" @click="approve(row as AdminReviewRow)">通过</el-button>
+              <el-button link type="danger" @click="reject(row as AdminReviewRow)">驳回</el-button>
             </template>
             <span v-else class="done-tip">已处理</span>
           </template>

@@ -17,7 +17,7 @@ spring:
   # 必须通过环境变量 DEEPSEEK_API_KEY 提供，切勿把真实 key 写入代码或提交到仓库
   ai:
     openai:
-      api-key: ${DEEPSEEK_API_KEY:}
+      api-key: ${DEEPSEEK_API_KEY:demo-not-configured}
       base-url: https://api.deepseek.com
       chat:
         options:
@@ -28,22 +28,32 @@ mybatis:
   mapper-locations: classpath:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
-    # 持久层输出 SQL
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # SQL 日志由 com.noteai.log.SqlLogInterceptor 统一输出（语句 / 实参 / 耗时 / 行数 → sql.log + 控制台）
+    # MyBatis 自带日志走 slf4j，默认 DEBUG 级别不输出，避免与插件重复
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
   type-aliases-package: com.noteai.entity
 
 server:
   port: 8080
 
-# 日志：Controller / Service 层
+# 日志级别（输出格式与文件滚动见 logback-spring.xml）
+# 专用 logger：ACCESS 访问日志 / AUDIT 操作审计 / SQL / SECURITY 安全事件 / SLOW 慢请求
+# 把 ACCESS 调成 DEBUG 可额外输出“请求进入”日志；把某个 Service 类调成 INFO 可关闭其入参出参日志
 logging:
   level:
     root: INFO
     com.noteai: INFO
     com.noteai.user: DEBUG
     com.noteai.admin: DEBUG
+    com.noteai.agent: DEBUG
     com.noteai.user.service: DEBUG
     com.noteai.admin.service: DEBUG
+    com.noteai.mapper: INFO
+    ACCESS: INFO
+    AUDIT: INFO
+    SQL: INFO
+    SECURITY: INFO
+    SLOW: INFO
 
 # 阿里云 OSS（填真实值后可真正上传；未配置时自动降级为本地 uploads/）
 aliyun:
@@ -67,6 +77,38 @@ springdoc:
     operations-sorter: alpha
 
 noteai:
+  # 日志模块
+  log:
+    enabled: true
+    # 日志文件目录（相对于启动目录），内含 app/error/access/audit/sql/security/slow 七类日志
+    file-dir: logs
+    access-log: true
+    log-request-body: true
+    service-log: true
+    sql-log: true
+    # 操作日志写入 MySQL 表 operation_logs（启动时自动建表）
+    persist-to-db: true
+    # 是否把 GET 查询类操作也入库；false 可显著减少数据量
+    record-query: true
+    auto-create-table: true
+    # 慢阈值（毫秒）
+    slow-api-ms: 1000
+    slow-method-ms: 500
+    slow-sql-ms: 300
+    # 数据库操作日志保留天数（<=0 不自动清理），每天 03:30 清理
+    retention-days: 90
+    max-body-length: 2000
+    max-param-length: 2000
+    max-field-length: 200
+    queue-capacity: 5000
+    ignore-paths:
+      - /api/health
+      - /swagger
+      - /v3/api-docs
+      - /webjars
+      - /uploads/
+      - /favicon.ico
+      - /error
   # Redis 热门笔记 ZSET key（含冒号的值必须加引号）
   redis:
     hot-notes-key: "noteai:hot:notes"

@@ -41,13 +41,11 @@ export default defineConfig({
     open: true,
     proxy: {
       '/api': {
-        // 当前本机 Spring Boot 未常驻时用 Express 3001，避免登录 500
-        // 启动 backend 后可改成 http://localhost:8080 或设环境变量 VITE_API_PROXY
-        target: process.env.VITE_API_PROXY || 'http://localhost:3001',
+        target: process.env.VITE_API_PROXY || 'http://localhost:8080',
         changeOrigin: true,
       },
       '/uploads': {
-        target: process.env.VITE_API_PROXY || 'http://localhost:3001',
+        target: process.env.VITE_API_PROXY || 'http://localhost:8080',
         changeOrigin: true,
       },
     },

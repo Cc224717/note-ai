@@ -49,7 +49,7 @@ public class AuthService {
         user.setPasswordHash(HashUtil.sha256(password));
         user.setNickname(nickname == null || nickname.isBlank() ? username : nickname);
         user.setAvatar("https://api.dicebear.com/7.x/avataaars/svg?seed=" + username);
-        user.setRole(username.toLowerCase().contains("admin") ? "admin" : "student");
+        user.setRole("student"); // 自助注册一律为学生，管理员只能由库里预置
         user.setStatus("normal");
         user.setCreatedAt(Instant.now().toString());
         userMapper.insert(user);

@@ -11,6 +11,13 @@ export interface ApiResponse<T = unknown> {
   data: T
 }
 
+/** 生成 16 位十六进制 traceId（兼容非 HTTPS 环境，不依赖 crypto.randomUUID） */
+function newTraceId() {
+  let s = ''
+  for (let i = 0; i < 16; i++) s += Math.floor(Math.random() * 16).toString(16)
+  return s
+}
+
 const request: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 15000,
@@ -25,6 +32,8 @@ request.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
+    // 链路追踪：后端会把同一个 traceId 写入所有日志，排查问题时可按它串联前后端
+    config.headers['X-Trace-Id'] = newTraceId()
     return config
   },
   (error) => Promise.reject(error),
@@ -53,7 +62,7 @@ request.interceptors.response.use(
     const msg =
       backendMsg ||
       (isProxyDown
-        ? '后端未启动：请先开 Express(3001) 或 Spring Boot(8080)'
+        ? '后端未启动：请先在 IDEA 中启动 Spring Boot 后端（端口 8080）'
         : status === 401
           ? '登录已过期，请重新登录'
           : status === 403

@@ -2,6 +2,8 @@ package com.noteai.admin.controller;
 
 import com.noteai.common.RequireRole;
 import com.noteai.common.Result;
+import com.noteai.log.OperationLog;
+import com.noteai.log.OperationType;
 import com.noteai.admin.service.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -44,6 +46,7 @@ public class AdminUserController {
     }
 
     @Operation(summary = "重置密码为 123456")
+    @OperationLog(type = OperationType.SECURITY)
     @PostMapping("/{id}/reset-password")
     public Result<?> resetPassword(@PathVariable String id) {
         try {

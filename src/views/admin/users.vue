@@ -61,11 +61,11 @@
               <el-button
                 link
                 :type="row.status === 'normal' ? 'warning' : 'success'"
-                @click="toggleStatus(row)"
+                @click="toggleStatus(row as AdminUserRow)"
               >
                 {{ row.status === 'normal' ? '禁用' : '启用' }}
               </el-button>
-              <el-button link type="primary" @click="resetPwd(row)">重置密码</el-button>
+              <el-button link type="primary" @click="resetPwd(row as AdminUserRow)">重置密码</el-button>
             </template>
             <span v-else class="done-tip">系统账号</span>
           </template>

@@ -24,31 +24,23 @@ if (-not (Test-Path '.\node_modules')) {
   }
 }
 
-if (-not (Test-Path '.\server\node_modules')) {
-  Write-Host '[Info] Installing backend dependencies...'
-  Push-Location .\server
-  npm install
-  $code = $LASTEXITCODE
-  Pop-Location
-  if ($code -ne 0) {
-    Write-Host '[Error] Backend npm install failed.'
-    Read-Host 'Press Enter to exit'
-    exit 1
-  }
-}
-
 function Test-PortInUse([int]$Port) {
   return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
 }
 
-if (-not (Test-PortInUse 3001)) {
-  Write-Host '[Start] API server -> http://localhost:3001'
-  Start-Process -FilePath 'cmd.exe' `
-    -ArgumentList '/k', 'title NoteAI API && npm run dev' `
-    -WorkingDirectory (Join-Path (Get-Location) 'server') `
-    -WindowStyle Normal
+if (-not (Test-PortInUse 8080)) {
+  if (Get-Command mvn -ErrorAction SilentlyContinue) {
+    Write-Host '[Start] Spring Boot API -> http://localhost:8080'
+    Start-Process -FilePath 'cmd.exe' `
+      -ArgumentList '/k', 'title NoteAI Backend && mvn spring-boot:run' `
+      -WorkingDirectory (Join-Path (Get-Location) 'backend') `
+      -WindowStyle Normal
+  } else {
+    Write-Host '[Warn] Spring Boot API (8080) is not running and Maven CLI is not in PATH.'
+    Write-Host '[Info] Please open backend/ in IntelliJ IDEA and run NoteAiApplication.'
+  }
 } else {
-  Write-Host '[Info] API already running on 3001'
+  Write-Host '[Info] Spring Boot API already running on 8080'
 }
 
 Start-Sleep -Seconds 2
@@ -56,7 +48,6 @@ Start-Sleep -Seconds 2
 if (-not (Test-PortInUse 5173)) {
   Write-Host '[Start] Frontend -> http://localhost:5173'
   Write-Host '[Info] Demo login: admin/123456  or  alice/123456'
-  Write-Host '[Info] To stop: run 一键停止.bat'
   Write-Host ''
   Start-Process -FilePath 'cmd.exe' `
     -ArgumentList '/k', 'title NoteAI Web && npm run dev' `

@@ -283,8 +283,8 @@ function render() {
     .on('zoom', (event) => {
       container.attr('transform', event.transform)
       zoomK = event.transform.k
-      container.selectAll<SVGTextElement, unknown>('.node-label').style('display', zoomK < 0.45 ? 'none' : null)
-      container.selectAll<SVGTextElement, unknown>('.link-label').style('display', zoomK < 0.8 ? 'none' : null)
+      container.selectAll<SVGTextElement, unknown>('.node-label').style('display', zoomK < 0.45 ? 'none' : '')
+      container.selectAll<SVGTextElement, unknown>('.link-label').style('display', zoomK < 0.8 ? 'none' : '')
     })
 
   svg.call(zoomBehavior)
@@ -321,7 +321,7 @@ function render() {
   const nodeG = container
     .append('g')
     .attr('class', 'nodes')
-    .selectAll('g')
+    .selectAll<SVGGElement, SimNode>('g')
     .data(nodes)
     .join('g')
     .attr('class', 'node')

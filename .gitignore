@@ -11,8 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
-server/data/*.db
-server/data/*.db-*
+__pycache__/
+*.pyc
 
 # Editor directories and files
 .vscode/*

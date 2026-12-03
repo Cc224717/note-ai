@@ -2,6 +2,8 @@ package com.noteai.user.controller;
 
 import com.noteai.common.Result;
 import com.noteai.entity.User;
+import com.noteai.log.OperationLog;
+import com.noteai.log.OperationType;
 import com.noteai.user.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,6 +27,7 @@ public class AuthController {
     }
 
     @Operation(summary = "登录")
+    @OperationLog(type = OperationType.LOGIN)
     @PostMapping("/login")
     public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
         try {
@@ -38,6 +41,7 @@ public class AuthController {
     }
 
     @Operation(summary = "注册")
+    @OperationLog(type = OperationType.REGISTER)
     @PostMapping("/register")
     public Result<Map<String, Object>> register(@RequestBody Map<String, String> body) {
         try {
@@ -51,7 +55,17 @@ public class AuthController {
         }
     }
 
+    @Operation(summary = "退出登录（令牌无状态，仅用于留下登出审计记录）")
+    @OperationLog(type = OperationType.LOGOUT)
+    @PostMapping("/logout")
+    public Result<Boolean> logout(HttpServletRequest request) {
+        User current = (User) request.getAttribute("currentUser");
+        log.info("用户退出登录 user={}", current == null ? "anonymous(令牌已失效)" : current.getUsername());
+        return Result.ok(true);
+    }
+
     @Operation(summary = "更新个人资料")
+    @OperationLog(type = OperationType.UPDATE)
     @PutMapping("/profile")
     public Result<Map<String, Object>> updateProfile(
             @RequestBody Map<String, String> body,

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.noteai.mapper.OperationLogMapper">
+
+  <sql id="whereClause">
+    <where>
+      <if test="q.module != null and q.module != ''">
+        AND module = #{q.module}
+      </if>
+      <if test="q.opType != null and q.opType != ''">
+        AND op_type = #{q.opType}
+      </if>
+      <if test="q.success != null">
+        AND success = #{q.success}
+      </if>
+      <if test="q.userId != null and q.userId != ''">
+        AND user_id = #{q.userId}
+      </if>
+      <if test="q.username != null and q.username != ''">
+        AND username LIKE CONCAT('%', #{q.username}, '%')
+      </if>
+      <if test="q.ip != null and q.ip != ''">
+        AND ip LIKE CONCAT('%', #{q.ip}, '%')
+      </if>
+      <if test="q.traceId != null and q.traceId != ''">
+        AND trace_id = #{q.traceId}
+      </if>
+      <if test="q.startTime != null">
+        AND created_at &gt;= #{q.startTime}
+      </if>
+      <if test="q.endTime != null">
+        AND created_at &lt;= #{q.endTime}
+      </if>
+      <if test="q.keyword != null and q.keyword != ''">
+        AND (
+          action LIKE CONCAT('%', #{q.keyword}, '%')
+          OR uri LIKE CONCAT('%', #{q.keyword}, '%')
+          OR username LIKE CONCAT('%', #{q.keyword}, '%')
+          OR target_id LIKE CONCAT('%', #{q.keyword}, '%')
+          OR params LIKE CONCAT('%', #{q.keyword}, '%')
+          OR error_message LIKE CONCAT('%', #{q.keyword}, '%')
+        )
+      </if>
+    </where>
+  </sql>
+
+  <insert id="insert" parameterType="com.noteai.entity.OperationRecord" useGeneratedKeys="true" keyProperty="id">
+    INSERT INTO operation_logs (
+      trace_id, user_id, username, role, module, action, op_type,
+      http_method, uri, query_string, target_id, handler, params, result_summary,
+      success, result_code, error_message, error_stack, ip, user_agent, cost_ms, created_at
+    ) VALUES (
+      #{traceId}, #{userId}, #{username}, #{role}, #{module}, #{action}, #{opType},
+      #{httpMethod}, #{uri}, #{queryString}, #{targetId}, #{handler}, #{params}, #{resultSummary},
+      #{success}, #{resultCode}, #{errorMessage}, #{errorStack}, #{ip}, #{userAgent}, #{costMs}, #{createdAt}
+    )
+  </insert>
+
+  <select id="search" resultType="com.noteai.entity.OperationRecord">
+    SELECT id, trace_id, user_id, username, role, module, action, op_type,
+           http_method, uri, query_string, target_id, handler, result_summary,
+           success, result_code, error_message, ip, user_agent, cost_ms, created_at
+    FROM operation_logs
+    <include refid="whereClause"/>
+    ORDER BY created_at DESC, id DESC
+    LIMIT #{q.limit} OFFSET #{q.offset}
+  </select>
+
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM operation_logs
+    <include refid="whereClause"/>
+  </select>
+
+  <select id="searchForExport" resultType="com.noteai.entity.OperationRecord">
+    SELECT id, trace_id, user_id, username, role, module, action, op_type,
+           http_method, uri, query_string, target_id, handler, params, result_summary,
+           success, result_code, error_message, ip, user_agent, cost_ms, created_at
+    FROM operation_logs
+    <include refid="whereClause"/>
+    ORDER BY created_at DESC, id DESC
+    LIMIT #{max}
+  </select>
+</mapper>

@@ -23,13 +23,13 @@ function Stop-Port([int]$Port) {
   }
 }
 
-Write-Host '[Stop] Closing frontend (5173) and API (3001)...'
+Write-Host '[Stop] Closing frontend (5173) and Spring Boot API (8080)...'
 Stop-Port 5173
-Stop-Port 3001
+Stop-Port 8080
 
 Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" -ErrorAction SilentlyContinue |
   Where-Object {
-    $_.CommandLine -match 'NoteAI API' -or
+    $_.CommandLine -match 'NoteAI Backend' -or
     $_.CommandLine -match 'NoteAI Web' -or
     $_.CommandLine -match 'npm run dev'
   } |

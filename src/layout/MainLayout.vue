@@ -144,6 +144,7 @@ import {
   ArrowDown,
   Collection,
   DataAnalysis,
+  Document,
   DocumentChecked,
   EditPen,
   Grid,
@@ -152,7 +153,7 @@ import {
   User,
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { updateProfileApi } from '@/api/auth'
+import { logoutApi, updateProfileApi } from '@/api/auth'
 import { useUserStore } from '@/store/user'
 import AiAgent from '@/components/AiAgent.vue'
 
@@ -174,6 +175,7 @@ const studentMenus: MenuItem[] = [
 const adminMenus: MenuItem[] = [
   { path: '/admin/users', title: '用户管理', icon: User },
   { path: '/admin/review', title: '内容审核', icon: DocumentChecked },
+  { path: '/admin/logs', title: '日志中心', icon: Document },
   { path: '/admin/dashboard', title: '数据看板', icon: DataAnalysis },
 ]
 
@@ -297,6 +299,8 @@ async function handleCommand(cmd: string) {
   if (cmd === 'editor') router.push('/editor')
   if (cmd === 'logout') {
     await ElMessageBox.confirm('确定退出登录吗？', '提示', { type: 'warning' })
+    // 通知后端留下登出审计记录；失败不影响本地退出
+    await logoutApi().catch(() => undefined)
     userStore.logout()
     router.push('/login')
   }

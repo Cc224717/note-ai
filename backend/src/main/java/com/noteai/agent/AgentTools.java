@@ -89,7 +89,10 @@ public class AgentTools {
     public Note findById(String noteId) {
         if (noteId == null || noteId.isBlank()) return null;
         try {
-            return noteMapper.findById(noteId);
+            Note n = noteMapper.findById(noteId);
+            // 仅公开已发布笔记，或当前登录用户本人/管理员可见的笔记，才能进入提示词
+            return n != null && com.noteai.user.service.NoteService.canView(n, com.noteai.common.UserContext.get())
+                    ? n : null;
         } catch (Exception e) {
             log.warn("智能体查询笔记详情失败 id={}: {}", noteId, e.getMessage());
             return null;

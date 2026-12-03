@@ -6,7 +6,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 public final class TokenUtil {
-    private static final String SECRET = "noteai-dev-secret";
+    /** 密钥取自环境变量 NOTEAI_TOKEN_SECRET；未配置时每次启动随机生成（重启后旧 token 失效） */
+    private static final String SECRET = System.getenv("NOTEAI_TOKEN_SECRET") != null
+            && !System.getenv("NOTEAI_TOKEN_SECRET").isBlank()
+            ? System.getenv("NOTEAI_TOKEN_SECRET")
+            : java.util.UUID.randomUUID() + "" + java.util.UUID.randomUUID();
+    /** token 有效期 7 天 */
+    private static final long TTL_MS = 7L * 24 * 3600 * 1000;
 
     private TokenUtil() {}
 
@@ -30,6 +36,18 @@ public final class TokenUtil {
             return null;
         }
         String json = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+        int t = json.indexOf("\"ts\":");
+        if (t < 0) {
+            return null;
+        }
+        try {
+            String num = json.substring(t + 5).replaceAll("[^0-9].*$", "");
+            if (System.currentTimeMillis() - Long.parseLong(num) > TTL_MS) {
+                return null;
+            }
+        } catch (NumberFormatException e) {
+            return null;
+        }
         int i = json.indexOf("\"uid\":\"");
         if (i < 0) {
             return null;

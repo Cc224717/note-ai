@@ -3,6 +3,8 @@ package com.noteai.agent;
 import com.noteai.agent.dto.AgentChatRequest;
 import com.noteai.agent.dto.AgentChatResponse;
 import com.noteai.common.Result;
+import com.noteai.log.OperationLog;
+import com.noteai.log.OperationType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
@@ -17,6 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 笔记智能体对话接口（RAG + 工具调用编排，支持流式推送）
  */
 @Tag(name = "智能体")
+@OperationLog(type = OperationType.AI)
 @RestController
 @RequestMapping("/api/agent")
 public class AgentController {

@@ -2,6 +2,8 @@ package com.noteai.user.controller;
 
 import com.noteai.common.RequireRole;
 import com.noteai.common.Result;
+import com.noteai.log.OperationLog;
+import com.noteai.log.OperationType;
 import com.noteai.user.service.OssStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +28,7 @@ public class UploadController {
     }
 
     @Operation(summary = "上传图片/文件到阿里云 OSS（未配置时降级本地）")
+    @OperationLog(type = OperationType.UPLOAD)
     @PostMapping
     public Result<Map<String, String>> upload(
             @RequestParam("file") MultipartFile file,

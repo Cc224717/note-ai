@@ -38,6 +38,12 @@ export async function registerApi(data: RegisterForm) {
   return res.data
 }
 
+/** 退出登录（令牌无状态，后端仅记录登出审计日志） */
+export async function logoutApi() {
+  const res = await request.post<any, { data: ApiResponse<boolean> }>('/auth/logout')
+  return res.data
+}
+
 export interface ProfileForm {
   nickname: string
   avatar: string

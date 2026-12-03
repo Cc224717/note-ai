@@ -76,6 +76,12 @@ const router = createRouter({
           meta: { title: '内容审核', roles: ['admin'] },
         },
         {
+          path: 'admin/logs',
+          name: 'AdminLogs',
+          component: () => import('@/views/admin/logs.vue'),
+          meta: { title: '日志中心', roles: ['admin'] },
+        },
+        {
           path: 'admin/dashboard',
           name: 'AdminDashboard',
           component: () => import('@/views/admin/dashboard.vue'),

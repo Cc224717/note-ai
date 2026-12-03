@@ -3,6 +3,8 @@ package com.noteai.admin.controller;
 import com.noteai.admin.service.AdminService;
 import com.noteai.common.RequireRole;
 import com.noteai.common.Result;
+import com.noteai.log.OperationLog;
+import com.noteai.log.OperationType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
@@ -33,6 +35,7 @@ public class AdminNoteController {
     }
 
     @Operation(summary = "审核通过/驳回")
+    @OperationLog(type = OperationType.REVIEW)
     @PostMapping("/{id}/review")
     public Result<?> review(@PathVariable String id, @RequestBody Map<String, Object> body) {
         boolean approve = Boolean.TRUE.equals(body.get("approve"))

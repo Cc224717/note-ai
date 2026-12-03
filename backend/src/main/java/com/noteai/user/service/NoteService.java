@@ -61,9 +61,17 @@ public class NoteService {
         return data;
     }
 
-    public Map<String, Object> detail(String id) {
+    /** 仅「已发布且公开」的笔记对所有人可见；其余仅作者本人或管理员可见 */
+    public static boolean canView(Note note, User user) {
+        if ("published".equals(note.getStatus()) && note.getIsPublic() != null && note.getIsPublic() == 1) {
+            return true;
+        }
+        return user != null && (user.getId().equals(note.getAuthorId()) || "admin".equals(user.getRole()));
+    }
+
+    public Map<String, Object> detail(String id, User user) {
         Note note = noteMapper.findById(id);
-        if (note == null) return null;
+        if (note == null || !canView(note, user)) return null;
         try {
             hotNoteRedisService.recordView(id);
         } catch (Exception e) {
@@ -153,9 +161,9 @@ public class NoteService {
         return Map.of("id", note.getId(), "status", status);
     }
 
-    public Map<String, Object> aiStructure(String id) {
+    public Map<String, Object> aiStructure(String id, User user) {
         Note note = noteMapper.findById(id);
-        if (note == null) return null;
+        if (note == null || !canView(note, user)) return null;
         log.info("AI 结构化笔记 id={}", id);
         Map<String, Object> structured = noteAiStructureService.structureNote(
                 note.getTitle(), note.getSubjectName(), note.getTopicName(), note.getContent());

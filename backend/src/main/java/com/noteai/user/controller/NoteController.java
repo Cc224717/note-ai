@@ -3,6 +3,8 @@ package com.noteai.user.controller;
 import com.noteai.common.RequireRole;
 import com.noteai.common.Result;
 import com.noteai.entity.User;
+import com.noteai.log.OperationLog;
+import com.noteai.log.OperationType;
 import com.noteai.user.service.NoteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -59,13 +61,14 @@ public class NoteController {
 
     @Operation(summary = "笔记详情（会写入 Redis 浏览热度）")
     @GetMapping("/{id}")
-    public Result<?> detail(@PathVariable String id) {
-        Map<String, Object> vo = noteService.detail(id);
+    public Result<?> detail(@PathVariable String id, HttpServletRequest request) {
+        Map<String, Object> vo = noteService.detail(id, (User) request.getAttribute("currentUser"));
         if (vo == null) return Result.fail("笔记不存在");
         return Result.ok(vo);
     }
 
     @Operation(summary = "新建/更新笔记（普通用户）")
+    @OperationLog(type = OperationType.SAVE)
     @RequireRole({"student", "admin"})
     @PostMapping
     public Result<?> save(@RequestBody Map<String, Object> body, HttpServletRequest request) {
@@ -81,14 +84,16 @@ public class NoteController {
     }
 
     @Operation(summary = "Spring AI：已保存笔记的结构化摘要/标签/图谱提示（非聊天）")
+    @OperationLog(type = OperationType.AI)
     @GetMapping("/{id}/ai-summary")
-    public Result<?> aiSummary(@PathVariable String id) {
-        Map<String, Object> data = noteService.aiStructure(id);
+    public Result<?> aiSummary(@PathVariable String id, HttpServletRequest request) {
+        Map<String, Object> data = noteService.aiStructure(id, (User) request.getAttribute("currentUser"));
         if (data == null) return Result.fail("笔记不存在");
         return Result.ok(data);
     }
 
     @Operation(summary = "Spring AI：对编辑中的正文做结构化（尚未保存也可）")
+    @OperationLog(type = OperationType.AI)
     @RequireRole({"student", "admin"})
     @PostMapping("/ai-structure")
     public Result<?> aiStructureDraft(@RequestBody Map<String, String> body) {

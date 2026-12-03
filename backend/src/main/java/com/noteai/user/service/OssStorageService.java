@@ -33,9 +33,15 @@ public class OssStorageService {
 
     public String upload(MultipartFile file, String biz) throws IOException {
         String original = file.getOriginalFilename() == null ? "file.bin" : file.getOriginalFilename();
+        if (biz == null || !biz.matches("[A-Za-z0-9_-]{1,32}")) {
+            throw new IllegalArgumentException("非法的 biz 参数");
+        }
         String ext = "";
         int dot = original.lastIndexOf('.');
-        if (dot >= 0) ext = original.substring(dot);
+        if (dot >= 0) ext = original.substring(dot).toLowerCase();
+        if (!java.util.Set.of(".png", ".jpg", ".jpeg", ".gif", ".webp").contains(ext)) {
+            throw new IllegalArgumentException("仅支持 png/jpg/jpeg/gif/webp 图片");
+        }
         String objectName = (props.getDirPrefix() == null ? "noteai/" : props.getDirPrefix())
                 + biz + "/" + UUID.randomUUID().toString().replace("-", "") + ext;
 
@@ -74,7 +80,11 @@ public class OssStorageService {
     }
 
     private String uploadLocal(MultipartFile file, String objectName) throws IOException {
-        Path dest = Paths.get(uploadDir).resolve(objectName).normalize();
+        Path base = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path dest = base.resolve(objectName).normalize();
+        if (!dest.startsWith(base)) {
+            throw new IllegalArgumentException("非法的文件路径");
+        }
         Files.createDirectories(dest.getParent());
         file.transferTo(dest.toFile());
         String url = "/uploads/" + objectName.replace("\\", "/");
