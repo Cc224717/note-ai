@@ -121,7 +121,7 @@ public class AdminLogController {
     }
 
     @Operation(summary = "下载日志文件")
-    @OperationLog(type = OperationType.EXPORT)
+    @OperationLog(type = OperationType.DOWNLOAD, action = "下载日志文件 #{#name}", businessId = "#name")
     @GetMapping("/files/{name}/download")
     public void download(@PathVariable String name, HttpServletResponse response) throws IOException {
         Path file = fileService.resolve(name);

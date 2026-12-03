@@ -42,7 +42,11 @@ public class GraphController {
     }
 
     @Operation(summary = "重新生成知识点图谱")
-    @OperationLog(type = OperationType.AI)
+    @OperationLog(
+            type = OperationType.AI,
+            action = "重新生成图谱",
+            businessId = "#body != null ? (#body['noteId'] ?: #body['topicId']) : null"
+    )
     @PostMapping("/regenerate")
     public Result<Map<String, Object>> regenerate(@RequestBody(required = false) Map<String, String> body) {
         String nid = body == null ? "" : trim(body.get("noteId"));

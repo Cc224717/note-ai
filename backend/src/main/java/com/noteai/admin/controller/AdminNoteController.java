@@ -35,7 +35,11 @@ public class AdminNoteController {
     }
 
     @Operation(summary = "审核通过/驳回")
-    @OperationLog(type = OperationType.REVIEW)
+    @OperationLog(
+            type = OperationType.REVIEW,
+            businessId = "#id",
+            action = "#{#body['approve'] == true || #body['action'] == 'approve' ? '审核通过' : '审核驳回'} #{#id}"
+    )
     @PostMapping("/{id}/review")
     public Result<?> review(@PathVariable String id, @RequestBody Map<String, Object> body) {
         boolean approve = Boolean.TRUE.equals(body.get("approve"))

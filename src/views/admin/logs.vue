@@ -5,8 +5,8 @@
         <div>
           <h2>日志中心</h2>
           <p class="desc">
-            管理员专属。记录平台上的每一次操作（登录、增删改查、审核、上传、AI 调用、越权尝试），
-            支持检索、统计、导出，以及在线查看服务端日志文件。
+            管理员专属。基于 AOP + SpEL 自动采集操作审计（谁 / 何时 / 何处 / 做了什么 / 结果 / 耗时），
+            支持检索、趋势统计、模块分布、活跃用户、慢操作分析、CSV 导出，以及服务端日志文件在线查看。
           </p>
         </div>
       </div>
@@ -37,6 +37,40 @@
             <div class="chart-block">
               <div class="chart-title">操作类型分布</div>
               <div ref="typeRef" class="chart" />
+            </div>
+            <div class="chart-block">
+              <div class="chart-title">模块分布</div>
+              <div ref="moduleRef" class="chart" />
+            </div>
+          </div>
+
+          <div class="insight-row">
+            <div class="insight-block">
+              <div class="chart-title">活跃用户 TOP</div>
+              <el-table :data="stats?.topUsers || []" size="small" stripe max-height="260" empty-text="暂无">
+                <el-table-column type="index" width="48" />
+                <el-table-column prop="name" label="用户" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="value" label="操作数" width="90" align="right" />
+              </el-table>
+            </div>
+            <div class="insight-block">
+              <div class="chart-title">最慢操作 TOP</div>
+              <el-table
+                :data="stats?.slowest || []"
+                size="small"
+                stripe
+                max-height="260"
+                empty-text="暂无"
+                @row-click="openSlowDetail"
+              >
+                <el-table-column prop="action" label="操作" min-width="160" show-overflow-tooltip />
+                <el-table-column prop="username" label="用户" width="100" show-overflow-tooltip />
+                <el-table-column label="耗时" width="90" align="right">
+                  <template #default="{ row }">
+                    <span class="slow">{{ row.costMs }} ms</span>
+                  </template>
+                </el-table-column>
+              </el-table>
             </div>
           </div>
 
@@ -296,6 +330,11 @@ const statCards = computed(() => {
     { label: '今日失败', value: s ? s.todayFailed : '-', warn: !!s && s.todayFailed > 0 },
     { label: `近 ${statDays.value} 天活跃用户`, value: s ? s.activeUsers : '-' },
     { label: '平均耗时', value: s ? `${s.avgCostMs} ms` : '-' },
+    {
+      label: '入库队列',
+      value: s ? `${s.queueSize}${s.dropped > 0 ? ` / 丢 ${s.dropped}` : ''}` : '-',
+      warn: !!s && s.dropped > 0,
+    },
   ]
 })
 
@@ -434,6 +473,8 @@ const TYPE_COLORS: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'p
   LOGOUT: 'info',
   REGISTER: 'success',
   UPLOAD: 'primary',
+  DOWNLOAD: 'primary',
+  IMPORT: 'warning',
   EXPORT: 'warning',
   REVIEW: 'warning',
   AI: 'primary',
@@ -462,8 +503,10 @@ function formatSize(n: number) {
 /* ---------- 图表 ---------- */
 const trendRef = ref<HTMLDivElement>()
 const typeRef = ref<HTMLDivElement>()
+const moduleRef = ref<HTMLDivElement>()
 let trendChart: ECharts | null = null
 let typeChart: ECharts | null = null
+let moduleChart: ECharts | null = null
 
 function renderCharts() {
   const s = stats.value
@@ -499,11 +542,39 @@ function renderCharts() {
       ],
     })
   }
+  if (moduleRef.value) {
+    moduleChart = moduleChart || echarts.init(moduleRef.value)
+    const modules = [...(s.byModule || [])].reverse()
+    moduleChart.setOption({
+      color: ['#36cfc9'],
+      tooltip: { trigger: 'axis' },
+      grid: { left: 90, right: 24, top: 12, bottom: 28 },
+      xAxis: { type: 'value', minInterval: 1 },
+      yAxis: {
+        type: 'category',
+        data: modules.map((m) => m.name || '(未命名)'),
+        axisLabel: { width: 80, overflow: 'truncate' },
+      },
+      series: [
+        {
+          type: 'bar',
+          barMaxWidth: 18,
+          data: modules.map((m) => m.value),
+          label: { show: true, position: 'right', fontSize: 11 },
+        },
+      ],
+    })
+  }
+}
+
+function openSlowDetail(row: { id?: number }) {
+  if (row?.id) openDetail({ id: row.id } as OperationLogRow)
 }
 
 function onResize() {
   trendChart?.resize()
   typeChart?.resize()
+  moduleChart?.resize()
 }
 
 /* ---------------- 系统日志文件 ---------------- */
@@ -592,6 +663,7 @@ onBeforeUnmount(() => {
   window.clearInterval(timer)
   trendChart?.dispose()
   typeChart?.dispose()
+  moduleChart?.dispose()
 })
 </script>
 
@@ -612,7 +684,7 @@ h2 {
 
 .stat-row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -641,9 +713,37 @@ h2 {
 
 .chart-row {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 1.4fr 1fr 1fr;
   gap: 16px;
   margin-bottom: 16px;
+}
+
+.insight-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.insight-block {
+  border: 1px solid #ebeef5;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.insight-block .chart-title {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 1100px) {
+  .stat-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .chart-row,
+  .insight-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .chart-block {

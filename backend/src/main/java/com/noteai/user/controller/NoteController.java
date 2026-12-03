@@ -68,7 +68,11 @@ public class NoteController {
     }
 
     @Operation(summary = "新建/更新笔记（普通用户）")
-    @OperationLog(type = OperationType.SAVE)
+    @OperationLog(
+            type = OperationType.SAVE,
+            action = "保存笔记 #{#body['title']}",
+            businessId = "#body['id'] ?: (#result?.data != null ? #result.data['id'] : null)"
+    )
     @RequireRole({"student", "admin"})
     @PostMapping
     public Result<?> save(@RequestBody Map<String, Object> body, HttpServletRequest request) {
@@ -84,7 +88,7 @@ public class NoteController {
     }
 
     @Operation(summary = "Spring AI：已保存笔记的结构化摘要/标签/图谱提示（非聊天）")
-    @OperationLog(type = OperationType.AI)
+    @OperationLog(type = OperationType.AI, businessId = "#id", action = "AI结构化摘要 #{#id}")
     @GetMapping("/{id}/ai-summary")
     public Result<?> aiSummary(@PathVariable String id, HttpServletRequest request) {
         Map<String, Object> data = noteService.aiStructure(id, (User) request.getAttribute("currentUser"));

@@ -39,7 +39,11 @@ public class CategoryController {
     }
 
     @Operation(summary = "新建/更新分类")
-    @OperationLog(type = OperationType.SAVE)
+    @OperationLog(
+            type = OperationType.SAVE,
+            action = "保存分类 #{#body['name']}",
+            businessId = "#body['id'] ?: (#result?.data != null ? #result.data['id'] : null)"
+    )
     @RequireRole({"student", "admin"})
     @PostMapping
     public Result<?> save(@RequestBody Map<String, Object> body) {
@@ -63,7 +67,7 @@ public class CategoryController {
     }
 
     @Operation(summary = "删除分类")
-    @OperationLog(type = OperationType.DELETE)
+    @OperationLog(type = OperationType.DELETE, businessId = "#id", action = "删除分类 #{#id}")
     @RequireRole({"student", "admin"})
     @DeleteMapping("/{id}")
     public Result<?> delete(@PathVariable String id) {

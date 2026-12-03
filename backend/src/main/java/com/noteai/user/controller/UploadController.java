@@ -28,7 +28,7 @@ public class UploadController {
     }
 
     @Operation(summary = "上传图片/文件到阿里云 OSS（未配置时降级本地）")
-    @OperationLog(type = OperationType.UPLOAD)
+    @OperationLog(type = OperationType.UPLOAD, action = "上传文件 #{#file.originalFilename} biz=#{#biz}")
     @PostMapping
     public Result<Map<String, String>> upload(
             @RequestParam("file") MultipartFile file,

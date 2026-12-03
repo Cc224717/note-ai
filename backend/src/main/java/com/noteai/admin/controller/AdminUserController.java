@@ -35,6 +35,11 @@ public class AdminUserController {
     }
 
     @Operation(summary = "启用/禁用用户")
+    @OperationLog(
+            type = OperationType.SECURITY,
+            businessId = "#id",
+            action = "#{'disabled'.equals(#body['status']) ? '禁用用户' : '启用用户'} #{#id}"
+    )
     @PutMapping("/{id}/status")
     public Result<?> updateStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
         try {
@@ -46,7 +51,7 @@ public class AdminUserController {
     }
 
     @Operation(summary = "重置密码为 123456")
-    @OperationLog(type = OperationType.SECURITY)
+    @OperationLog(type = OperationType.SECURITY, businessId = "#id", action = "重置用户密码 #{#id}")
     @PostMapping("/{id}/reset-password")
     public Result<?> resetPassword(@PathVariable String id) {
         try {

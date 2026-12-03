@@ -27,7 +27,7 @@ public class AuthController {
     }
 
     @Operation(summary = "登录")
-    @OperationLog(type = OperationType.LOGIN)
+    @OperationLog(type = OperationType.LOGIN, action = "用户登录 #{#body['username']}")
     @PostMapping("/login")
     public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
         try {
@@ -41,7 +41,7 @@ public class AuthController {
     }
 
     @Operation(summary = "注册")
-    @OperationLog(type = OperationType.REGISTER)
+    @OperationLog(type = OperationType.REGISTER, action = "用户注册 #{#body['username']}")
     @PostMapping("/register")
     public Result<Map<String, Object>> register(@RequestBody Map<String, String> body) {
         try {

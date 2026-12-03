@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.expression.EvaluationContext;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,19 +37,24 @@ import java.io.Writer;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 操作日志切面：自动记录所有 Controller 接口的每一次调用。
  * <p>
- * 记录内容：用户 / 角色 / IP / UA / 模块 / 操作 / 类型 / 路径 / 路径参数(对象 ID) / 入参(脱敏) /
- * 返回码与摘要 / 异常与堆栈 / 耗时 / traceId。
- * 同时处理三种失败：抛异常、返回 Result.code != 0、权限不足(403)。
- * <p>
+ * 能力对齐开源实践：
+ * <ul>
+ *   <li>RuoYi：异步落库、入参/出参开关、排除字段、耗时与异常堆栈</li>
+ *   <li>operate-log：SpEL 业务 ID / 条件 / 描述模板、recordOn、日志异常隔离</li>
+ *   <li>easy-log：{@link OperationLogContext} 运行时变量</li>
+ * </ul>
  * 顺序必须在 {@code RoleAuthorizeAspect} 之外，这样越权被拒也能被记录。
  */
 @Aspect
@@ -86,6 +92,7 @@ public class OperationLogAspect {
             return pjp.proceed();
         }
 
+        OperationLogContext.clear();
         long start = System.nanoTime();
         Object result = null;
         Throwable error = null;
@@ -98,36 +105,55 @@ public class OperationLogAspect {
         } finally {
             long costMs = (System.nanoTime() - start) / 1_000_000;
             try {
-                OperationRecord r = buildRecord(pjp, method, ann, type, request, result, error, costMs);
-                recorder.record(r);
-                request.setAttribute(LogNames.ATTR_OPERATION, r.getAction());
-                if (r.getResultCode() != null) {
-                    request.setAttribute(LogNames.ATTR_RESULT_CODE, r.getResultCode());
-                }
-                afterRecord(r, costMs);
+                maybeRecord(pjp, method, ann, type, request, result, error, costMs);
             } catch (Throwable logError) {
                 // 日志本身出错不能影响业务
                 log.warn("构造操作日志失败: {}", logError.toString());
+            } finally {
+                OperationLogContext.clear();
             }
         }
     }
 
     // ------------------------------------------------------------------
 
+    private void maybeRecord(ProceedingJoinPoint pjp, Method method, OperationLog ann, OperationType type,
+                             HttpServletRequest request, Object result, Throwable error, long costMs) {
+        boolean success = resolveSuccess(result, error);
+        RecordOn recordOn = ann == null ? RecordOn.ALWAYS : ann.recordOn();
+        if (recordOn == RecordOn.SUCCESS && !success) return;
+        if (recordOn == RecordOn.FAILURE && success) return;
+
+        EvaluationContext spelCtx = OperationLogSpel.buildContext(pjp, result, error, success);
+        if (ann != null && !OperationLogSpel.matchCondition(ann.condition(), spelCtx)) {
+            return;
+        }
+
+        OperationRecord r = buildRecord(pjp, method, ann, type, request, result, error, costMs, success, spelCtx);
+        recorder.record(r);
+        request.setAttribute(LogNames.ATTR_OPERATION, r.getAction());
+        if (r.getResultCode() != null) {
+            request.setAttribute(LogNames.ATTR_RESULT_CODE, r.getResultCode());
+        }
+        afterRecord(r, costMs);
+    }
+
     private OperationRecord buildRecord(ProceedingJoinPoint pjp, Method method, OperationLog ann,
                                         OperationType type, HttpServletRequest request,
-                                        Object result, Throwable error, long costMs) {
+                                        Object result, Throwable error, long costMs, boolean success,
+                                        EvaluationContext spelCtx) {
         OperationRecord r = new OperationRecord();
         OperationLogRecorder.fillFromRequest(r, request);
 
         r.setModule(resolveModule(method, ann));
-        r.setAction(resolveAction(method, ann));
+        r.setAction(resolveAction(method, ann, spelCtx));
         r.setOpType(type.name());
         r.setHandler(method.getDeclaringClass().getSimpleName() + "#" + method.getName());
         r.setCostMs(costMs);
+        r.setTargetId(resolveTarget(method, pjp.getArgs(), ann, spelCtx));
 
-        Map<String, Object> args = collectArgs(pjp, method);
-        r.setTargetId(resolveTarget(method, pjp.getArgs()));
+        Set<String> exclude = excludeNames(ann);
+        Map<String, Object> args = collectArgs(pjp, method, exclude);
         if (ann == null || ann.recordParams()) {
             if (!args.isEmpty()) {
                 r.setParams(LogMasker.toSafeJson(args, props.getMaxParamLength(), props.getMaxFieldLength()));
@@ -159,7 +185,6 @@ public class OperationLogAspect {
                 r.setResultCode(500);
             }
             r.setErrorMessage(error.getClass().getSimpleName() + ": " + error.getMessage());
-            // 业务异常（权限不足、参数校验）是预期内的失败，无需堆栈；其余才保存堆栈便于排查
             boolean expected = error instanceof BizException || error instanceof SecurityException
                     || error instanceof IllegalArgumentException;
             if (!expected) {
@@ -173,14 +198,29 @@ public class OperationLogAspect {
             if (!Boolean.TRUE.equals(r.getSuccess())) {
                 r.setErrorMessage(res.getMessage());
             }
-            r.setResultSummary("code=" + code + " msg=" + res.getMessage() + " data=" + summarize(res.getData()));
+            if (ann != null && ann.recordResult()) {
+                r.setResultSummary(LogMasker.toSafeJson(res, props.getMaxParamLength(), props.getMaxFieldLength()));
+            } else {
+                r.setResultSummary("code=" + code + " msg=" + res.getMessage() + " data=" + summarize(res.getData()));
+            }
             if (user == null) {
                 fillUserFromLoginResult(r, res.getData());
             }
         } else {
             r.setSuccess(true);
             r.setResultCode(0);
-            r.setResultSummary(result == null ? "void" : summarize(result));
+            if (ann != null && ann.recordResult() && result != null) {
+                r.setResultSummary(LogMasker.toSafeJson(result, props.getMaxParamLength(), props.getMaxFieldLength()));
+            } else {
+                r.setResultSummary(result == null ? "void" : summarize(result));
+            }
+        }
+
+        // Context 中写入的补充说明并入结果摘要
+        Object detail = OperationLogContext.get(OperationLogContext.KEY_DETAIL);
+        if (detail != null && !String.valueOf(detail).isBlank()) {
+            String base = r.getResultSummary() == null ? "" : r.getResultSummary();
+            r.setResultSummary((base.isEmpty() ? "" : base + " | ") + "detail=" + detail);
         }
 
         // 登录 / 注册失败时没有用户上下文，保留尝试的账号名，便于排查撞库
@@ -233,6 +273,14 @@ public class OperationLogAspect {
 
     // ------------------------------------------------------------------
 
+    private boolean resolveSuccess(Object result, Throwable error) {
+        if (error != null) return false;
+        if (result instanceof Result<?> res) {
+            return res.getCode() != null && res.getCode() == 0;
+        }
+        return true;
+    }
+
     private OperationLog findAnnotation(Method method) {
         OperationLog ann = method.getAnnotation(OperationLog.class);
         if (ann == null) ann = method.getDeclaringClass().getAnnotation(OperationLog.class);
@@ -258,15 +306,28 @@ public class OperationLogAspect {
         return cls.getSimpleName();
     }
 
-    private String resolveAction(Method method, OperationLog ann) {
-        if (ann != null && !ann.action().isBlank()) return ann.action();
+    private String resolveAction(Method method, OperationLog ann, EvaluationContext spelCtx) {
+        if (ann != null && !ann.action().isBlank()) {
+            return OperationLogSpel.evalTemplate(ann.action(), spelCtx);
+        }
         Operation op = method.getAnnotation(Operation.class);
         if (op != null && !op.summary().isBlank()) return op.summary();
         return method.getName();
     }
 
-    /** 路径参数（@PathVariable）视为被操作对象 ID */
-    private String resolveTarget(Method method, Object[] args) {
+    /**
+     * 业务对象 ID 解析优先级：
+     * 1) 注解 businessId SpEL；2) OperationLogContext；3) @PathVariable。
+     */
+    private String resolveTarget(Method method, Object[] args, OperationLog ann, EvaluationContext spelCtx) {
+        if (ann != null && !ann.businessId().isBlank()) {
+            String fromSpel = OperationLogSpel.toStringOrNull(OperationLogSpel.eval(ann.businessId(), spelCtx));
+            if (fromSpel != null) return fromSpel;
+        }
+        Object fromCtx = OperationLogContext.get(OperationLogContext.KEY_BUSINESS_ID);
+        if (fromCtx != null && !String.valueOf(fromCtx).isBlank()) {
+            return String.valueOf(fromCtx);
+        }
         Parameter[] params = method.getParameters();
         List<String> ids = new ArrayList<>();
         for (int i = 0; i < params.length && i < args.length; i++) {
@@ -277,7 +338,12 @@ public class OperationLogAspect {
         return ids.isEmpty() ? null : String.join(",", ids);
     }
 
-    private Map<String, Object> collectArgs(ProceedingJoinPoint pjp, Method method) {
+    private Set<String> excludeNames(OperationLog ann) {
+        if (ann == null || ann.excludeParamNames().length == 0) return Set.of();
+        return new HashSet<>(Arrays.asList(ann.excludeParamNames()));
+    }
+
+    private Map<String, Object> collectArgs(ProceedingJoinPoint pjp, Method method, Set<String> exclude) {
         Object[] values = pjp.getArgs();
         String[] names = ((MethodSignature) pjp.getSignature()).getParameterNames();
         Map<String, Object> map = new LinkedHashMap<>();
@@ -285,6 +351,7 @@ public class OperationLogAspect {
             Object v = values[i];
             if (v == null || isSkippable(v)) continue;
             String name = names != null && i < names.length ? names[i] : "arg" + i;
+            if (exclude.contains(name)) continue;
             if (v instanceof MultipartFile f) {
                 Map<String, Object> file = new LinkedHashMap<>();
                 file.put("filename", f.getOriginalFilename());
@@ -312,7 +379,11 @@ public class OperationLogAspect {
         if (data instanceof Map<?, ?> m) {
             String keys = m.keySet().stream().limit(8).map(String::valueOf).collect(Collectors.joining(","));
             Object total = m.get("total");
-            return "Map(" + keys + ")" + (total != null ? " total=" + total : "");
+            Object id = m.get("id");
+            String base = "Map(" + keys + ")";
+            if (id != null) base += " id=" + id;
+            if (total != null) base += " total=" + total;
+            return base;
         }
         if (data instanceof CharSequence s) return "String(len=" + s.length() + ")";
         if (data instanceof Boolean || data instanceof Number) return String.valueOf(data);
