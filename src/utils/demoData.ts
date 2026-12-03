@@ -340,39 +340,42 @@ export function getDemoGraphData(noteId?: string): GraphData {
   }
 }
 
+/** 可变用户列表（演示站可改状态） */
+export const demoAdminUsers: AdminUserRow[] = [
+  {
+    id: 'u-admin',
+    username: 'admin',
+    nickname: '管理员',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=admin',
+    role: 'admin',
+    status: 'normal',
+    createdAt: '2025-01-01T00:00:00.000Z',
+    noteCount: 0,
+  },
+  {
+    id: 'u-alice',
+    username: 'alice',
+    nickname: 'Alice',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=alice',
+    role: 'student',
+    status: 'normal',
+    createdAt: '2025-01-01T00:00:00.000Z',
+    noteCount: 3,
+  },
+  {
+    id: 'u-bob',
+    username: 'bob',
+    nickname: '小林',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=bob',
+    role: 'student',
+    status: 'normal',
+    createdAt: '2025-06-01T00:00:00.000Z',
+    noteCount: 2,
+  },
+]
+
 export function getDemoAdminUsers(): AdminUserRow[] {
-  return [
-    {
-      id: 'u-admin',
-      username: 'admin',
-      nickname: '管理员',
-      avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=admin',
-      role: 'admin',
-      status: 'normal',
-      createdAt: '2025-01-01T00:00:00.000Z',
-      noteCount: 0,
-    },
-    {
-      id: 'u-alice',
-      username: 'alice',
-      nickname: 'Alice',
-      avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=alice',
-      role: 'student',
-      status: 'normal',
-      createdAt: '2025-01-01T00:00:00.000Z',
-      noteCount: 3,
-    },
-    {
-      id: 'u-bob',
-      username: 'bob',
-      nickname: '小林',
-      avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=bob',
-      role: 'student',
-      status: 'normal',
-      createdAt: '2025-06-01T00:00:00.000Z',
-      noteCount: 2,
-    },
-  ]
+  return demoAdminUsers
 }
 
 export function getDemoReviewRows(): AdminReviewRow[] {

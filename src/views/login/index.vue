@@ -142,21 +142,53 @@ function toggleMode() {
   isRegister.value = !isRegister.value
 }
 
+const STUDENT_PREFIXES = ['/home', '/my-notes', '/graph', '/editor', '/note', '/categories']
+
+function isStudentTarget(path: string) {
+  return STUDENT_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))
+}
+
+function isAdminTarget(path: string) {
+  return path === '/admin' || path.startsWith('/admin/')
+}
+
 function resolvePostLoginPath(role: string) {
   const fallback = role === 'admin' ? '/admin/dashboard' : '/home'
   const raw = String(route.query.redirect || '').trim()
   if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login')) {
     return fallback
   }
+  // 管理员不能跟 redirect=/home 进学生页（否则守卫来回跳，演示站还容易卡在登录页）
+  if (role === 'admin' && !isAdminTarget(raw)) return fallback
+  if (role === 'student' && isAdminTarget(raw)) return fallback
+  if (role === 'admin' && isStudentTarget(raw)) return fallback
   return raw
 }
 
-async function goAfterLogin(role: string) {
-  const target = resolvePostLoginPath(role)
+function buildHashUrl(path: string) {
+  const base = import.meta.env.BASE_URL || '/'
+  const normalized = base.endsWith('/') ? base : `${base}/`
+  const target = path.startsWith('/') ? path : `/${path}`
+  return `${normalized}#${target}`
+}
+
+async function goAfterLogin(role: string, options?: { forceHome?: boolean }) {
+  const target = options?.forceHome
+    ? role === 'admin'
+      ? '/admin/dashboard'
+      : '/home'
+    : resolvePostLoginPath(role)
+
+  // 静态站用整页跳转：避开 login→redirect 导航卡死，也顺带刷新到最新前端资源
+  if (isStaticDemoHost() || shouldUseDemoApi()) {
+    window.location.assign(buildHashUrl(target))
+    return
+  }
+
   try {
     await router.replace(target)
   } catch {
-    window.location.hash = `#${target}`
+    window.location.assign(buildHashUrl(target))
   }
 }
 
@@ -167,7 +199,8 @@ async function enterDemo(account: 'alice' | 'admin') {
     const info = DEMO_USERS[account].userInfo
     userStore.setAuth(`demo-token-${info.id}`, { ...info })
     ElMessage.success(account === 'admin' ? '已进入管理员演示' : '已进入学生演示')
-    await goAfterLogin(info.role)
+    // 演示按钮固定进各自首页，忽略 URL 上的 redirect=/home
+    await goAfterLogin(info.role, { forceHome: true })
   } finally {
     loading.value = false
   }

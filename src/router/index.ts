@@ -123,4 +123,16 @@ router.beforeEach((to) => {
   return true
 })
 
+// 部署后旧 tab 会请求已删除的 chunk，导致管理员页白屏/卡登录；自动整页刷新一次
+router.onError((err) => {
+  const msg = String((err as Error)?.message || err || '')
+  if (/Failed to fetch dynamically imported module|Loading chunk|Importing a module script failed/i.test(msg)) {
+    const key = 'noteai_chunk_reload'
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, '1')
+      window.location.reload()
+    }
+  }
+})
+
 export default router

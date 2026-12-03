@@ -8,6 +8,7 @@ import {
   getDemoCategoryTree,
   getDemoGraphData,
   getDemoGraphOptions,
+  demoAdminUsers,
   getDemoAdminUsers,
   getDemoReviewRows,
   getDemoDashboard,
@@ -292,11 +293,16 @@ export async function resolveDemoRequest(
     }
     return ok(pageSlice(rows, params.page, params.pageSize))
   }
-  if (method === 'put' && /\/admin\/users\/[^/]+\/status$/.test(path)) {
-    return fail('在线演示为只读模式，用户状态请在本地后端修改')
+  const userStatusMatch = path.match(/^\/admin\/users\/([^/]+)\/status$/)
+  if (method === 'put' && userStatusMatch) {
+    const user = demoAdminUsers.find((u) => u.id === userStatusMatch[1])
+    if (!user) return fail('用户不存在', 404)
+    if (user.role === 'admin') return fail('不能禁用管理员账号')
+    user.status = body.status === 'disabled' ? 'disabled' : 'normal'
+    return ok(true, '演示环境已更新用户状态（仅本地内存）')
   }
   if (method === 'post' && /\/admin\/users\/[^/]+\/reset-password$/.test(path)) {
-    return fail('在线演示为只读模式')
+    return ok(true, '演示环境已模拟重置密码为 123456')
   }
   if (method === 'get' && path === '/admin/notes/review') {
     let rows = getDemoReviewRows()
@@ -310,8 +316,26 @@ export async function resolveDemoRequest(
     }
     return ok(pageSlice(rows, params.page, params.pageSize))
   }
-  if (method === 'post' && /\/admin\/notes\/[^/]+\/(review|offline)$/.test(path)) {
-    return fail('在线演示为只读模式，审核操作请在本地后端体验')
+  const reviewMatch = path.match(/^\/admin\/notes\/([^/]+)\/review$/)
+  if (method === 'post' && reviewMatch) {
+    const note = demoNotes.find((n) => n.id === reviewMatch[1])
+    if (!note) return fail('笔记不存在', 404)
+    if (body.approve) {
+      note.status = 'published'
+      note.rejectReason = undefined
+    } else {
+      note.status = 'rejected'
+      note.rejectReason = String(body.reason || '演示驳回')
+    }
+    return ok(true)
+  }
+  const offlineMatch = path.match(/^\/admin\/notes\/([^/]+)\/offline$/)
+  if (method === 'post' && offlineMatch) {
+    const note = demoNotes.find((n) => n.id === offlineMatch[1])
+    if (!note) return fail('笔记不存在', 404)
+    note.status = 'offline'
+    note.rejectReason = String(body.reason || '演示下架')
+    return ok(true)
   }
 
   // ---- logs ----
