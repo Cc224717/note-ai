@@ -17,6 +17,10 @@ export interface NoteItem {
   /** 学科下的细分主题 */
   topic: string
   isPublic: boolean
+  /** draft / pending / published / rejected / offline */
+  status?: string
+  /** 驳回或下架理由（学生可见） */
+  rejectReason?: string
   content: string
   createdAt: string
 }

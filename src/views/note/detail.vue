@@ -31,6 +31,17 @@
             <span class="capsule-tag category-tag">{{ noteCategoryLabel(note) }}</span>
             <span v-for="tag in note.tags" :key="tag" class="capsule-tag">{{ tag }}</span>
           </div>
+          <el-alert
+            v-if="
+              note.rejectReason &&
+              (note.status === 'rejected' || note.status === 'offline')
+            "
+            :title="`${note.status === 'offline' ? '下架理由' : '驳回理由'}：${note.rejectReason}`"
+            type="warning"
+            :closable="false"
+            show-icon
+            style="margin-top: 12px"
+          />
         </header>
         <div class="markdown-body" v-html="html"></div>
         <div class="detail-actions">

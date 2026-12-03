@@ -14,6 +14,8 @@ public class Note {
     private String topicId;
     private Integer isPublic;
     private String status;
+    /** 驳回 / 下架理由，学生端可见 */
+    private String rejectReason;
     private Integer likes;
     private Integer favorites;
     private String createdAt;

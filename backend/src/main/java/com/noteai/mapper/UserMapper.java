@@ -49,4 +49,13 @@ public interface UserMapper {
 
     @Select("SELECT COUNT(*) FROM users WHERE role = 'student'")
     int countStudents();
+
+    @Select("""
+            SELECT LEFT(created_at, 10) AS day, COUNT(*) AS cnt
+            FROM users
+            WHERE LEFT(created_at, 10) >= #{since}
+            GROUP BY LEFT(created_at, 10)
+            ORDER BY day
+            """)
+    List<Map<String, Object>> countCreatedByDaySince(@Param("since") String since);
 }

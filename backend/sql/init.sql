@@ -40,8 +40,9 @@ CREATE TABLE notes (
   subject_id VARCHAR(64) NOT NULL,
   topic_id VARCHAR(64) NOT NULL,
   is_public TINYINT NOT NULL DEFAULT 1,
-  -- draft / pending / published / rejected
+  -- draft / pending / published / rejected / offline
   status VARCHAR(16) NOT NULL DEFAULT 'published',
+  reject_reason VARCHAR(500) NULL COMMENT '驳回或下架理由',
   likes INT NOT NULL DEFAULT 0,
   favorites INT NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL,
@@ -128,3 +129,6 @@ INSERT INTO notes (id, title, summary, cover, content, author_id, subject_id, to
 
 INSERT INTO tags (id, name) VALUES ('tag-1', '链表'), ('tag-2', '指针');
 INSERT INTO note_tags (note_id, tag_id) VALUES ('note-1', 'tag-1'), ('note-1', 'tag-2');
+
+-- 更丰富的演示数据（4 名学生 × 5 篇计算机向详细笔记）请再执行：
+--   sql/seed_demo_users_notes.sql

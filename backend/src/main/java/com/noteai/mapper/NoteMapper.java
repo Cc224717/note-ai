@@ -35,13 +35,21 @@ public interface NoteMapper {
     @Update("""
             UPDATE notes SET title=#{title}, summary=#{summary}, cover=#{cover}, content=#{content},
               subject_id=#{subjectId}, topic_id=#{topicId}, is_public=#{isPublic}, status=#{status},
-              updated_at=#{updatedAt}
+              reject_reason=#{rejectReason}, updated_at=#{updatedAt}
             WHERE id=#{id}
             """)
     int update(Note note);
 
-    @Update("UPDATE notes SET status=#{status}, updated_at=#{updatedAt} WHERE id=#{id}")
-    int updateStatus(@Param("id") String id, @Param("status") String status, @Param("updatedAt") String updatedAt);
+    @Update("""
+            UPDATE notes SET status=#{status},
+              reject_reason=#{rejectReason},
+              updated_at=#{updatedAt}
+            WHERE id=#{id}
+            """)
+    int updateStatus(@Param("id") String id,
+                     @Param("status") String status,
+                     @Param("rejectReason") String rejectReason,
+                     @Param("updatedAt") String updatedAt);
 
     @Select("""
             SELECT n.*,
@@ -60,6 +68,25 @@ public interface NoteMapper {
 
     @Select("SELECT COUNT(*) FROM notes WHERE status = #{status}")
     int countByStatus(String status);
+
+    @Select("""
+            SELECT LEFT(created_at, 10) AS day, COUNT(*) AS cnt
+            FROM notes
+            WHERE LEFT(created_at, 10) >= #{since}
+            GROUP BY LEFT(created_at, 10)
+            ORDER BY day
+            """)
+    List<Map<String, Object>> countCreatedByDaySince(@Param("since") String since);
+
+    @Select("""
+            SELECT s.name AS name, COUNT(*) AS cnt
+            FROM notes n
+            JOIN categories s ON s.id = n.subject_id
+            WHERE n.status <> 'draft'
+            GROUP BY s.id, s.name
+            ORDER BY cnt DESC
+            """)
+    List<Map<String, Object>> countBySubject();
 
     @Select("""
             SELECT n.*,

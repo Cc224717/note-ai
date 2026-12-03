@@ -15,18 +15,33 @@
           clearable
           placeholder="搜索昵称 / 账号 / ID"
           style="width: 240px"
+          @clear="onFilterChange"
+          @keyup.enter="onFilterChange"
         />
-        <el-select v-model="roleFilter" clearable placeholder="角色" style="width: 120px">
+        <el-select
+          v-model="roleFilter"
+          clearable
+          placeholder="角色"
+          style="width: 120px"
+          @change="onFilterChange"
+        >
           <el-option label="学生" value="student" />
           <el-option label="管理员" value="admin" />
         </el-select>
-        <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 120px">
+        <el-select
+          v-model="statusFilter"
+          clearable
+          placeholder="状态"
+          style="width: 120px"
+          @change="onFilterChange"
+        >
           <el-option label="正常" value="normal" />
           <el-option label="已禁用" value="disabled" />
         </el-select>
+        <el-button type="primary" @click="onFilterChange">查询</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="filteredUsers" stripe>
+      <el-table v-loading="loading" :data="users" stripe>
         <el-table-column prop="id" label="ID" width="110" />
         <el-table-column label="用户" min-width="180">
           <template #default="{ row }">
@@ -46,7 +61,19 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="noteCount" label="笔记数" width="90" />
+        <el-table-column label="笔记数" width="90">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.role !== 'admin' && row.noteCount > 0"
+              link
+              type="primary"
+              @click="viewNotes(row as AdminUserRow)"
+            >
+              {{ row.noteCount }}
+            </el-button>
+            <span v-else>{{ row.noteCount }}</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="createdAt" label="注册时间" min-width="160" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
@@ -55,9 +82,17 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <template v-if="row.role !== 'admin'">
+              <el-button
+                v-if="row.noteCount > 0"
+                link
+                type="primary"
+                @click="viewNotes(row as AdminUserRow)"
+              >
+                看笔记
+              </el-button>
               <el-button
                 link
                 :type="row.status === 'normal' ? 'warning' : 'success'"
@@ -71,12 +106,26 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          background
+          layout="total, sizes, prev, pager, next"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          @current-change="load"
+          @size-change="onSizeChange"
+        />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchAdminUsers,
@@ -85,34 +134,47 @@ import {
   type AdminUserRow,
 } from '@/api/admin'
 
+const router = useRouter()
+
 const keyword = ref('')
 const roleFilter = ref('')
 const statusFilter = ref('')
 const loading = ref(false)
 const users = ref<AdminUserRow[]>([])
-
-const filteredUsers = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
-  return users.value.filter((u) => {
-    if (roleFilter.value && u.role !== roleFilter.value) return false
-    if (statusFilter.value && u.status !== statusFilter.value) return false
-    if (!q) return true
-    return (
-      u.id.toLowerCase().includes(q) ||
-      u.nickname.toLowerCase().includes(q) ||
-      u.username.toLowerCase().includes(q)
-    )
-  })
-})
+const page = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
 
 async function load() {
   loading.value = true
   try {
-    const res = await fetchAdminUsers()
-    users.value = res.data || []
+    const res = await fetchAdminUsers({
+      page: page.value,
+      pageSize: pageSize.value,
+      keyword: keyword.value.trim() || undefined,
+      role: roleFilter.value || undefined,
+      status: statusFilter.value || undefined,
+    })
+    users.value = res.data?.list || []
+    total.value = res.data?.total || 0
   } finally {
     loading.value = false
   }
+}
+
+function onFilterChange() {
+  page.value = 1
+  load()
+}
+
+function onSizeChange() {
+  page.value = 1
+  load()
+}
+
+/** 跳转内容审核，按作者昵称筛选该用户全部笔记 */
+function viewNotes(row: AdminUserRow) {
+  router.push({ path: '/admin/review', query: { author: row.nickname } })
 }
 
 async function toggleStatus(row: AdminUserRow) {
@@ -177,6 +239,12 @@ h2 {
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 .user-cell {

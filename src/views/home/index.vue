@@ -123,7 +123,24 @@
             />
           </div>
           <div class="body">
-            <h3 class="title">{{ item.title }}</h3>
+            <div class="title-row">
+              <h3 class="title">{{ item.title }}</h3>
+              <el-tag
+                v-if="isMine && item.status"
+                size="small"
+                effect="light"
+                round
+                :type="noteStatusType(item.status)"
+              >
+                {{ noteStatusLabel(item.status) }}
+              </el-tag>
+            </div>
+            <p
+              v-if="isMine && item.rejectReason && (item.status === 'rejected' || item.status === 'offline')"
+              class="reject-reason"
+            >
+              {{ item.status === 'offline' ? '下架理由' : '驳回理由' }}：{{ item.rejectReason }}
+            </p>
             <p class="summary">{{ item.summary }}</p>
             <div class="tags">
               <span class="capsule-tag category-tag">{{ noteCategoryLabel(item) }}</span>
@@ -190,7 +207,18 @@
           />
         </div>
 
-        <h2 class="drawer-title">{{ previewNote.title }}</h2>
+        <div class="drawer-title-row">
+          <h2 class="drawer-title">{{ previewNote.title }}</h2>
+          <el-tag
+            v-if="isMine && previewNote.status"
+            size="small"
+            effect="light"
+            round
+            :type="noteStatusType(previewNote.status)"
+          >
+            {{ noteStatusLabel(previewNote.status) }}
+          </el-tag>
+        </div>
         <div class="drawer-meta">
           <div class="avatar-wrap">
             <el-avatar :size="28" :src="previewNote.author.avatar" />
@@ -204,6 +232,18 @@
           <span class="capsule-tag category-tag">{{ noteCategoryLabel(previewNote) }}</span>
           <span v-for="tag in previewNote.tags" :key="tag" class="capsule-tag">{{ tag }}</span>
         </div>
+        <el-alert
+          v-if="
+            isMine &&
+            previewNote.rejectReason &&
+            (previewNote.status === 'rejected' || previewNote.status === 'offline')
+          "
+          :title="`${previewNote.status === 'offline' ? '下架理由' : '驳回理由'}：${previewNote.rejectReason}`"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="reject-alert"
+        />
 
         <p class="drawer-summary">{{ previewNote.summary }}</p>
         <div class="markdown-body drawer-md" v-html="previewHtml"></div>
@@ -257,6 +297,8 @@ const AI_CONSOLE_TEXT = [
 const route = useRoute()
 const router = useRouter()
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+
+const isMine = computed(() => !!route.meta.mine)
 
 const keyword = ref('')
 const activeSubject = ref('')
@@ -313,6 +355,23 @@ function onCoverError(e: Event) {
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('zh-CN')
+}
+
+function noteStatusLabel(status?: string) {
+  if (status === 'pending') return '待审核'
+  if (status === 'published') return '已发布'
+  if (status === 'rejected') return '已驳回'
+  if (status === 'offline') return '已下架'
+  if (status === 'draft') return '草稿'
+  return status || ''
+}
+
+function noteStatusType(status?: string) {
+  if (status === 'published') return 'success'
+  if (status === 'rejected') return 'danger'
+  if (status === 'pending') return 'warning'
+  if (status === 'offline') return 'info'
+  return 'info'
 }
 
 function clearConsoleTimers() {
@@ -804,15 +863,34 @@ onBeforeUnmount(clearConsoleTimers)
   padding: 14px 16px 16px;
 }
 
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 .title {
   font-size: 16px;
   font-weight: 650;
-  margin-bottom: 8px;
+  margin: 0;
   color: var(--color-text-primary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  flex: 1;
+}
+
+.reject-reason {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff7e6;
+  color: #d48806;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .summary {
@@ -968,10 +1046,23 @@ onBeforeUnmount(clearConsoleTimers)
   opacity: 0.9;
 }
 
+.drawer-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
 .drawer-title {
   font-size: 22px;
-  margin-bottom: 10px;
+  margin: 0;
   line-height: 1.35;
+  flex: 1;
+}
+
+.reject-alert {
+  margin-bottom: 12px;
 }
 
 .drawer-meta {

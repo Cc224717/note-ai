@@ -61,5 +61,12 @@ public class HotNoteRedisService {
         return list;
     }
 
+    /** 下架 / 驳回后从热度榜移除 */
+    public void removeFromHot(String noteId) {
+        if (noteId == null || noteId.isBlank()) return;
+        Long removed = redis.opsForZSet().remove(hotKey, noteId);
+        log.info("Redis 移除热门笔记 noteId={} removed={}", noteId, removed);
+    }
+
     public record HotItem(String noteId, long score) {}
 }

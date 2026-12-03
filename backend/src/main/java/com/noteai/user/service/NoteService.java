@@ -133,6 +133,8 @@ public class NoteService {
             existed.setTopicId(topic.getId());
             existed.setIsPublic(isPublic ? 1 : 0);
             existed.setStatus(status);
+            // 重新提交审核时清空驳回 / 下架理由
+            existed.setRejectReason(null);
             existed.setUpdatedAt(now);
             noteMapper.update(existed);
             syncTags(id, tags);
@@ -185,11 +187,15 @@ public class NoteService {
     }
 
     public List<Map<String, Object>> hotNotes(int limit) {
-        List<HotNoteRedisService.HotItem> hot = hotNoteRedisService.topHot(limit);
+        // 多取一些，过滤掉已下架 / 非公开后仍尽量凑满
+        List<HotNoteRedisService.HotItem> hot = hotNoteRedisService.topHot(Math.max(limit * 3, limit));
         List<Map<String, Object>> list = new ArrayList<>();
         for (HotNoteRedisService.HotItem item : hot) {
+            if (list.size() >= limit) break;
             Note n = noteMapper.findById(item.noteId());
             if (n == null) continue;
+            if (!"published".equals(n.getStatus())) continue;
+            if (n.getIsPublic() == null || n.getIsPublic() != 1) continue;
             Map<String, Object> vo = toVo(n, false);
             vo.put("hotScore", item.score());
             list.add(vo);
@@ -230,6 +236,7 @@ public class NoteService {
         m.put("topic", n.getTopicName());
         m.put("isPublic", n.getIsPublic() != null && n.getIsPublic() == 1);
         m.put("status", n.getStatus());
+        m.put("rejectReason", n.getRejectReason() == null ? "" : n.getRejectReason());
         if (withContent) m.put("content", n.getContent());
         m.put("createdAt", n.getCreatedAt());
         return m;

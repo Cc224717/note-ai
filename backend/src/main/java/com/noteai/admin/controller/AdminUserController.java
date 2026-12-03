@@ -11,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Map;
 
 @Tag(name = "管理员-用户管理")
@@ -27,11 +26,17 @@ public class AdminUserController {
         this.adminService = adminService;
     }
 
-    @Operation(summary = "用户列表")
+    @Operation(summary = "用户列表（分页）")
     @GetMapping
-    public Result<List<Map<String, Object>>> list() {
-        log.info("GET /api/admin/users");
-        return Result.ok(adminService.listUsers());
+    public Result<Map<String, Object>> list(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) String status
+    ) {
+        log.info("GET /api/admin/users page={} size={}", page, pageSize);
+        return Result.ok(adminService.listUsers(page, pageSize, keyword, role, status));
     }
 
     @Operation(summary = "启用/禁用用户")
