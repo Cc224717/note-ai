@@ -65,6 +65,24 @@ CREATE TABLE note_tags (
   CONSTRAINT fk_nt_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
 );
 
+CREATE TABLE note_likes (
+  note_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  created_at VARCHAR(32) NOT NULL,
+  PRIMARY KEY (note_id, user_id),
+  CONSTRAINT fk_nl_note FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_nl_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE note_favorites (
+  note_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  created_at VARCHAR(32) NOT NULL,
+  PRIMARY KEY (note_id, user_id),
+  CONSTRAINT fk_nf_note FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+  CONSTRAINT fk_nf_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- 操作日志表（日志模块）：记录每一次操作的 谁/何时/何处/做了什么/结果/耗时
 CREATE TABLE operation_logs (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,

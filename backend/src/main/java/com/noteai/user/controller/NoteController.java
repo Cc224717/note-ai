@@ -110,6 +110,30 @@ public class NoteController {
         ));
     }
 
+    @Operation(summary = "点赞 / 取消点赞")
+    @OperationLog(type = OperationType.OTHER, businessId = "#id", action = "切换点赞 #{#id}")
+    @RequireRole({"student", "admin"})
+    @PostMapping("/{id}/like")
+    public Result<?> toggleLike(@PathVariable String id, HttpServletRequest request) {
+        try {
+            return Result.ok(noteService.toggleLike(id, (User) request.getAttribute("currentUser")));
+        } catch (IllegalArgumentException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "收藏 / 取消收藏")
+    @OperationLog(type = OperationType.OTHER, businessId = "#id", action = "切换收藏 #{#id}")
+    @RequireRole({"student", "admin"})
+    @PostMapping("/{id}/favorite")
+    public Result<?> toggleFavorite(@PathVariable String id, HttpServletRequest request) {
+        try {
+            return Result.ok(noteService.toggleFavorite(id, (User) request.getAttribute("currentUser")));
+        } catch (IllegalArgumentException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
     private String str(Object o) {
         return o == null ? "" : String.valueOf(o);
     }

@@ -51,7 +51,7 @@ public class NoteService {
 
         List<Map<String, Object>> list = new ArrayList<>();
         for (Note n : rows) {
-            list.add(toVo(n, false));
+            list.add(toVo(n, false, user));
         }
         Map<String, Object> data = new HashMap<>();
         data.put("list", list);
@@ -77,13 +77,61 @@ public class NoteService {
         } catch (Exception e) {
             log.warn("Redis 浏览计数失败: {}", e.getMessage());
         }
-        Map<String, Object> vo = toVo(note, true);
-        try {
-            vo.put("views", hotNoteRedisService.getViews(id));
-        } catch (Exception e) {
-            vo.put("views", 0);
+        return toVo(note, true, user);
+    }
+
+    /** 点赞 / 取消点赞（需登录） */
+    public Map<String, Object> toggleLike(String id, User user) {
+        Note note = noteMapper.findById(id);
+        if (note == null || !canView(note, user)) {
+            throw new IllegalArgumentException("笔记不存在");
         }
-        return vo;
+        boolean liked;
+        if (noteMapper.hasLiked(id, user.getId()) > 0) {
+            noteMapper.deleteLike(id, user.getId());
+            noteMapper.adjustLikes(id, -1);
+            liked = false;
+        } else {
+            noteMapper.insertLike(id, user.getId(), Instant.now().toString());
+            noteMapper.adjustLikes(id, 1);
+            liked = true;
+        }
+        int likes = noteMapper.getLikes(id) == null ? 0 : noteMapper.getLikes(id);
+        int favorites = noteMapper.getFavorites(id) == null ? 0 : noteMapper.getFavorites(id);
+        long views = ensureViewsAboveEngagement(id, likes, favorites);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("liked", liked);
+        data.put("likes", likes);
+        data.put("views", views);
+        log.info("切换点赞 noteId={} user={} liked={}", id, user.getUsername(), liked);
+        return data;
+    }
+
+    /** 收藏 / 取消收藏（需登录） */
+    public Map<String, Object> toggleFavorite(String id, User user) {
+        Note note = noteMapper.findById(id);
+        if (note == null || !canView(note, user)) {
+            throw new IllegalArgumentException("笔记不存在");
+        }
+        boolean favorited;
+        if (noteMapper.hasFavorited(id, user.getId()) > 0) {
+            noteMapper.deleteFavorite(id, user.getId());
+            noteMapper.adjustFavorites(id, -1);
+            favorited = false;
+        } else {
+            noteMapper.insertFavorite(id, user.getId(), Instant.now().toString());
+            noteMapper.adjustFavorites(id, 1);
+            favorited = true;
+        }
+        int likes = noteMapper.getLikes(id) == null ? 0 : noteMapper.getLikes(id);
+        int favorites = noteMapper.getFavorites(id) == null ? 0 : noteMapper.getFavorites(id);
+        long views = ensureViewsAboveEngagement(id, likes, favorites);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("favorited", favorited);
+        data.put("favorites", favorites);
+        data.put("views", views);
+        log.info("切换收藏 noteId={} user={} favorited={}", id, user.getUsername(), favorited);
+        return data;
     }
 
     public Map<String, Object> save(Map<String, Object> body, User user) {
@@ -196,7 +244,7 @@ public class NoteService {
             if (n == null) continue;
             if (!"published".equals(n.getStatus())) continue;
             if (n.getIsPublic() == null || n.getIsPublic() != 1) continue;
-            Map<String, Object> vo = toVo(n, false);
+            Map<String, Object> vo = toVo(n, false, null);
             vo.put("hotScore", item.score());
             list.add(vo);
         }
@@ -219,6 +267,10 @@ public class NoteService {
     }
 
     public Map<String, Object> toVo(Note n, boolean withContent) {
+        return toVo(n, withContent, null);
+    }
+
+    public Map<String, Object> toVo(Note n, boolean withContent, User user) {
         Map<String, Object> author = new LinkedHashMap<>();
         author.put("name", n.getAuthorName());
         author.put("avatar", n.getAuthorAvatar());
@@ -230,8 +282,14 @@ public class NoteService {
         m.put("cover", n.getCover());
         m.put("tags", noteMapper.findTags(n.getId()));
         m.put("author", author);
-        m.put("likes", n.getLikes());
-        m.put("favorites", n.getFavorites());
+        int likes = n.getLikes() == null ? 0 : n.getLikes();
+        int favorites = n.getFavorites() == null ? 0 : n.getFavorites();
+        m.put("likes", likes);
+        m.put("favorites", favorites);
+        // 规则：观看次数必须大于点赞、收藏中的较大值
+        m.put("views", ensureViewsAboveEngagement(n.getId(), likes, favorites));
+        m.put("liked", user != null && noteMapper.hasLiked(n.getId(), user.getId()) > 0);
+        m.put("favorited", user != null && noteMapper.hasFavorited(n.getId(), user.getId()) > 0);
         m.put("subject", n.getSubjectName());
         m.put("topic", n.getTopicName());
         m.put("isPublic", n.getIsPublic() != null && n.getIsPublic() == 1);
@@ -240,6 +298,25 @@ public class NoteService {
         if (withContent) m.put("content", n.getContent());
         m.put("createdAt", n.getCreatedAt());
         return m;
+    }
+
+    private long safeViews(String noteId) {
+        try {
+            return hotNoteRedisService.getViews(noteId);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** 观看数 = max(真实浏览, max(点赞,收藏)+1) */
+    private long ensureViewsAboveEngagement(String noteId, int likes, int favorites) {
+        long minViews = Math.max(likes, favorites) + 1L;
+        try {
+            return hotNoteRedisService.ensureMinViews(noteId, minViews);
+        } catch (Exception e) {
+            long views = safeViews(noteId);
+            return Math.max(views, minViews);
+        }
     }
 
     private String str(Object o) {

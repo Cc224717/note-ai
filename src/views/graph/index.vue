@@ -2,10 +2,16 @@
   <div class="graph-page">
     <div class="grid-layer"></div>
 
-    <div class="toolbar">
-      <div class="title-block">
-        <h2>{{ graphMeta?.title || '知识图谱' }}</h2>
-        <p>{{ graphMeta?.description || '选定笔记后，基于正文生成知识点关系图' }}</p>
+    <div class="header-stack">
+      <div class="row-top">
+        <div class="title-block">
+          <h2>{{ graphMeta?.title || '知识图谱' }}</h2>
+        </div>
+        <div class="legend">
+          <span class="lg graph">核心主题</span>
+          <span class="lg section">章节要点</span>
+          <span class="lg concept">知识点</span>
+        </div>
       </div>
 
       <div class="controls">
@@ -60,12 +66,6 @@
           重新生成
         </el-button>
       </div>
-    </div>
-
-    <div class="legend">
-      <span class="lg graph">核心主题</span>
-      <span class="lg section">章节要点</span>
-      <span class="lg concept">知识点</span>
     </div>
 
     <div
@@ -396,42 +396,35 @@ onMounted(async () => {
   mask-image: radial-gradient(circle at center, #000 35%, transparent 90%);
 }
 
-.toolbar {
+.header-stack {
   position: absolute;
   top: 16px;
   right: 20px;
   left: 20px;
   z-index: 2;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   pointer-events: none;
+}
 
-  .controls {
-    pointer-events: auto;
-  }
-
-  .title-block {
-    pointer-events: none;
-  }
+.row-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 16px 20px;
 }
 
 .title-block {
   color: #fff;
-  max-width: 420px;
 
   h2 {
     font-size: 22px;
     letter-spacing: 0.04em;
-    margin-bottom: 4px;
-  }
-
-  p {
-    font-size: 13px;
-    color: rgba(226, 232, 240, 0.55);
-    line-height: 1.5;
+    margin: 0;
+    line-height: 1.3;
   }
 }
 
@@ -439,7 +432,8 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  pointer-events: auto;
 }
 
 .note-option {
@@ -459,13 +453,10 @@ onMounted(async () => {
 }
 
 .legend {
-  position: absolute;
-  top: 108px;
-  left: 20px;
-  z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
-  pointer-events: none;
+  align-items: center;
 
   .lg {
     color: rgba(226, 232, 240, 0.85);

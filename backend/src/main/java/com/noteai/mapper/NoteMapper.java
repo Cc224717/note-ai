@@ -158,4 +158,34 @@ public interface NoteMapper {
 
     @Insert("INSERT INTO note_tags(note_id,tag_id) VALUES(#{noteId},#{tagId})")
     int linkTag(@Param("noteId") String noteId, @Param("tagId") String tagId);
+
+    @Select("SELECT COUNT(*) FROM note_likes WHERE note_id=#{noteId} AND user_id=#{userId}")
+    int hasLiked(@Param("noteId") String noteId, @Param("userId") String userId);
+
+    @Insert("INSERT INTO note_likes(note_id,user_id,created_at) VALUES(#{noteId},#{userId},#{createdAt})")
+    int insertLike(@Param("noteId") String noteId, @Param("userId") String userId, @Param("createdAt") String createdAt);
+
+    @Delete("DELETE FROM note_likes WHERE note_id=#{noteId} AND user_id=#{userId}")
+    int deleteLike(@Param("noteId") String noteId, @Param("userId") String userId);
+
+    @Select("SELECT COUNT(*) FROM note_favorites WHERE note_id=#{noteId} AND user_id=#{userId}")
+    int hasFavorited(@Param("noteId") String noteId, @Param("userId") String userId);
+
+    @Insert("INSERT INTO note_favorites(note_id,user_id,created_at) VALUES(#{noteId},#{userId},#{createdAt})")
+    int insertFavorite(@Param("noteId") String noteId, @Param("userId") String userId, @Param("createdAt") String createdAt);
+
+    @Delete("DELETE FROM note_favorites WHERE note_id=#{noteId} AND user_id=#{userId}")
+    int deleteFavorite(@Param("noteId") String noteId, @Param("userId") String userId);
+
+    @Update("UPDATE notes SET likes = GREATEST(0, IFNULL(likes,0) + #{delta}) WHERE id=#{id}")
+    int adjustLikes(@Param("id") String id, @Param("delta") int delta);
+
+    @Update("UPDATE notes SET favorites = GREATEST(0, IFNULL(favorites,0) + #{delta}) WHERE id=#{id}")
+    int adjustFavorites(@Param("id") String id, @Param("delta") int delta);
+
+    @Select("SELECT likes FROM notes WHERE id=#{id}")
+    Integer getLikes(String id);
+
+    @Select("SELECT favorites FROM notes WHERE id=#{id}")
+    Integer getFavorites(String id);
 }

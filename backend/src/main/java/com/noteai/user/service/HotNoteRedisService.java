@@ -48,6 +48,27 @@ public class HotNoteRedisService {
         }
     }
 
+    /**
+     * 保证浏览量严格大于点赞/收藏等互动上限：若当前不足则抬高到 minViews，并同步热度榜。
+     */
+    public long ensureMinViews(String noteId, long minViews) {
+        if (noteId == null || noteId.isBlank() || minViews <= 0) {
+            return getViews(noteId);
+        }
+        long current = getViews(noteId);
+        if (current >= minViews) return current;
+        redis.opsForValue().set(viewPrefix + noteId, String.valueOf(minViews));
+        Double score = redis.opsForZSet().score(hotKey, noteId);
+        double base = score == null ? 0 : score;
+        // 热度至少跟上浏览差额，避免榜单与浏览脱节
+        redis.opsForZSet().incrementScore(hotKey, noteId, (minViews - current));
+        if (base == 0 && redis.opsForZSet().score(hotKey, noteId) == null) {
+            redis.opsForZSet().add(hotKey, noteId, minViews);
+        }
+        log.info("补齐浏览量 noteId={} {} -> {}", noteId, current, minViews);
+        return minViews;
+    }
+
     public List<HotItem> topHot(int limit) {
         Set<ZSetOperations.TypedTuple<String>> tuples =
                 redis.opsForZSet().reverseRangeWithScores(hotKey, 0, Math.max(0, limit - 1));

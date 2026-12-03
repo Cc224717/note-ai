@@ -155,8 +155,27 @@
                 <span>{{ item.author.name }}</span>
               </div>
               <div class="stats">
-                <span class="stat"><el-icon><Star /></el-icon>{{ item.likes }}</span>
-                <span class="stat"><el-icon><CollectionTag /></el-icon>{{ item.favorites }}</span>
+                <span class="stat" title="浏览">
+                  <el-icon><View /></el-icon>{{ item.views ?? 0 }}
+                </span>
+                <button
+                  type="button"
+                  class="stat action"
+                  :class="{ active: item.liked }"
+                  title="点赞"
+                  @click.stop="onToggleLike(item)"
+                >
+                  <el-icon><Star /></el-icon>{{ item.likes }}
+                </button>
+                <button
+                  type="button"
+                  class="stat action"
+                  :class="{ active: item.favorited }"
+                  title="收藏"
+                  @click.stop="onToggleFavorite(item)"
+                >
+                  <el-icon><CollectionTag /></el-icon>{{ item.favorites }}
+                </button>
               </div>
             </div>
           </div>
@@ -178,7 +197,7 @@
         background
         layout="total, prev, pager, next, sizes"
         :total="total"
-        :page-sizes="[8, 12, 16]"
+        :page-sizes="[9, 12, 15]"
         @current-change="() => loadData()"
         @size-change="onSizeChange"
       />
@@ -245,6 +264,28 @@
           class="reject-alert"
         />
 
+        <div class="drawer-stats">
+          <span class="stat" title="浏览">
+            <el-icon><View /></el-icon>{{ previewNote.views ?? 0 }}
+          </span>
+          <button
+            type="button"
+            class="stat action"
+            :class="{ active: previewNote.liked }"
+            @click="onToggleLike(previewNote)"
+          >
+            <el-icon><Star /></el-icon>{{ previewNote.likes }}
+          </button>
+          <button
+            type="button"
+            class="stat action"
+            :class="{ active: previewNote.favorited }"
+            @click="onToggleFavorite(previewNote)"
+          >
+            <el-icon><CollectionTag /></el-icon>{{ previewNote.favorites }}
+          </button>
+        </div>
+
         <p class="drawer-summary">{{ previewNote.summary }}</p>
         <div class="markdown-body drawer-md" v-html="previewHtml"></div>
 
@@ -265,7 +306,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Close, CollectionTag, Search, Star } from '@element-plus/icons-vue'
+import { Close, CollectionTag, Search, Star, View } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/store/user'
 import MarkdownIt from 'markdown-it'
 import {
   fetchCategoryList,
@@ -273,7 +316,15 @@ import {
   getTopicsBySubject,
   type NoteCategory,
 } from '@/api/category'
-import { fetchAiSummary, fetchNoteList, noteCategoryLabel, type NoteItem } from '@/api/note'
+import {
+  fetchAiSummary,
+  fetchNoteDetail,
+  fetchNoteList,
+  noteCategoryLabel,
+  toggleNoteFavorite,
+  toggleNoteLike,
+  type NoteItem,
+} from '@/api/note'
 import { coverBySubject } from '@/utils/coverBySubject'
 
 const GRADIENTS = [
@@ -296,6 +347,7 @@ const AI_CONSOLE_TEXT = [
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
 
 const isMine = computed(() => !!route.meta.mine)
@@ -312,7 +364,7 @@ const topicOptions = computed(() => {
 const loading = ref(false)
 const list = ref<NoteItem[]>([])
 const page = ref(1)
-const pageSize = ref(8)
+const pageSize = ref(9)
 const total = ref(0)
 const listRefreshing = ref(false)
 
@@ -475,11 +527,69 @@ function onSizeChange() {
   loadData()
 }
 
-function openPreview(item: NoteItem) {
+async function openPreview(item: NoteItem) {
   previewNote.value = item
   previewIndex.value = list.value.findIndex((n) => n.id === item.id)
   aiSummary.value = ''
   drawerVisible.value = true
+  // 打开预览也记一次浏览，并刷新正文 / 计数
+  try {
+    const res = await fetchNoteDetail(item.id)
+    const detail = res.data
+    if (!detail) return
+    previewNote.value = detail
+    const idx = list.value.findIndex((n) => n.id === item.id)
+    if (idx >= 0) {
+      list.value[idx] = {
+        ...list.value[idx],
+        ...detail,
+        content: list.value[idx].content,
+      }
+    }
+  } catch {
+    // 列表数据仍可预览摘要
+  }
+}
+
+function requireLogin() {
+  if (userStore.token) return true
+  ElMessage.warning('请先登录后再点赞 / 收藏')
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+  return false
+}
+
+async function onToggleLike(item: NoteItem) {
+  if (!requireLogin()) return
+  try {
+    const res = await toggleNoteLike(item.id)
+    item.liked = res.data.liked
+    item.likes = res.data.likes
+    if (res.data.views != null) item.views = res.data.views
+    if (previewNote.value?.id === item.id) {
+      previewNote.value.liked = res.data.liked
+      previewNote.value.likes = res.data.likes
+      if (res.data.views != null) previewNote.value.views = res.data.views
+    }
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+async function onToggleFavorite(item: NoteItem) {
+  if (!requireLogin()) return
+  try {
+    const res = await toggleNoteFavorite(item.id)
+    item.favorited = res.data.favorited
+    item.favorites = res.data.favorites
+    if (res.data.views != null) item.views = res.data.views
+    if (previewNote.value?.id === item.id) {
+      previewNote.value.favorited = res.data.favorited
+      previewNote.value.favorites = res.data.favorites
+      if (res.data.views != null) previewNote.value.views = res.data.views
+    }
+  } catch {
+    // 拦截器已提示
+  }
 }
 
 async function runAiSummary() {
@@ -898,10 +1008,9 @@ onBeforeUnmount(clearConsoleTimers)
   color: var(--color-text-regular);
   line-height: 1.6;
   margin-bottom: 10px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tags {
@@ -965,20 +1074,41 @@ onBeforeUnmount(clearConsoleTimers)
   border: 1.5px solid #fff;
 }
 
-.stats {
+.stats,
+.drawer-stats {
   display: flex;
   gap: 12px;
+  align-items: center;
+}
+
+.drawer-stats {
+  margin: 0 0 12px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 
 .stat {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
   transition: transform 0.2s ease, color 0.2s ease;
+
+  &.action {
+    cursor: pointer;
+  }
 
   &:hover {
     transform: scale(1.12);
     color: var(--color-primary);
+  }
+
+  &.active {
+    color: #faad14;
   }
 }
 

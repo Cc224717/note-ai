@@ -12,6 +12,12 @@ export interface NoteItem {
   }
   likes: number
   favorites: number
+  /** Redis 浏览量 */
+  views?: number
+  /** 当前用户是否已点赞 */
+  liked?: boolean
+  /** 当前用户是否已收藏 */
+  favorited?: boolean
   /** 一级学科 */
   subject: string
   /** 学科下的细分主题 */
@@ -84,6 +90,24 @@ export async function saveNoteApi(payload: SaveNotePayload) {
     '/notes',
     payload,
   )
+  return res.data
+}
+
+/** 点赞 / 取消点赞 */
+export async function toggleNoteLike(id: string) {
+  const res = await request.post<
+    any,
+    { data: ApiResponse<{ liked: boolean; likes: number; views?: number }> }
+  >(`/notes/${id}/like`)
+  return res.data
+}
+
+/** 收藏 / 取消收藏 */
+export async function toggleNoteFavorite(id: string) {
+  const res = await request.post<
+    any,
+    { data: ApiResponse<{ favorited: boolean; favorites: number; views?: number }> }
+  >(`/notes/${id}/favorite`)
   return res.data
 }
 

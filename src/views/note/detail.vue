@@ -43,6 +43,25 @@
             style="margin-top: 12px"
           />
         </header>
+        <div class="note-stats">
+          <span class="stat" title="浏览"><el-icon><View /></el-icon>{{ note.views ?? 0 }}</span>
+          <button
+            type="button"
+            class="stat action"
+            :class="{ active: note.liked }"
+            @click="onToggleLike"
+          >
+            <el-icon><Star /></el-icon>{{ note.likes }}
+          </button>
+          <button
+            type="button"
+            class="stat action"
+            :class="{ active: note.favorited }"
+            @click="onToggleFavorite"
+          >
+            <el-icon><CollectionTag /></el-icon>{{ note.favorites }}
+          </button>
+        </div>
         <div class="markdown-body" v-html="html"></div>
         <div class="detail-actions">
           <el-button type="primary" plain @click="openGraph">查看本笔记知识点图谱</el-button>
@@ -56,10 +75,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { CollectionTag, Star, View } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/atom-one-dark.css'
-import { fetchNoteDetail, noteCategoryLabel, type NoteItem } from '@/api/note'
+import {
+  fetchNoteDetail,
+  noteCategoryLabel,
+  toggleNoteFavorite,
+  toggleNoteLike,
+  type NoteItem,
+} from '@/api/note'
+import { useUserStore } from '@/store/user'
 
 interface TocItem {
   id: string
@@ -69,6 +97,7 @@ interface TocItem {
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const loading = ref(true)
 const note = ref<NoteItem | null>(null)
 const html = ref('')
@@ -132,6 +161,37 @@ function scrollTo(id: string) {
 function openGraph() {
   if (!note.value?.id) return
   router.push({ path: '/graph', query: { noteId: note.value.id } })
+}
+
+function requireLogin() {
+  if (userStore.token) return true
+  ElMessage.warning('请先登录后再点赞 / 收藏')
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+  return false
+}
+
+async function onToggleLike() {
+  if (!note.value || !requireLogin()) return
+  try {
+    const res = await toggleNoteLike(note.value.id)
+    note.value.liked = res.data.liked
+    note.value.likes = res.data.likes
+    if (res.data.views != null) note.value.views = res.data.views
+  } catch {
+    // 拦截器已提示
+  }
+}
+
+async function onToggleFavorite() {
+  if (!note.value || !requireLogin()) return
+  try {
+    const res = await toggleNoteFavorite(note.value.id)
+    note.value.favorited = res.data.favorited
+    note.value.favorites = res.data.favorites
+    if (res.data.views != null) note.value.views = res.data.views
+  } catch {
+    // 拦截器已提示
+  }
 }
 
 onMounted(async () => {
@@ -199,6 +259,33 @@ onMounted(async () => {
 
 .content {
   padding: 28px 32px 40px;
+}
+
+.note-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 18px;
+  color: $text-secondary;
+  font-size: 14px;
+
+  .stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+
+    &.action {
+      cursor: pointer;
+    }
+
+    &.active {
+      color: #faad14;
+    }
+  }
 }
 
 .note-header {
