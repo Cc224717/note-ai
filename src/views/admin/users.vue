@@ -77,7 +77,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchAdminUsers,
   resetAdminUserPassword,
@@ -117,12 +117,31 @@ async function load() {
 
 async function toggleStatus(row: AdminUserRow) {
   const next = row.status === 'normal' ? 'disabled' : 'normal'
+  const action = next === 'disabled' ? '禁用' : '启用'
+  try {
+    await ElMessageBox.confirm(`确认${action}用户「${row.nickname}」？`, '操作确认', {
+      type: 'warning',
+      confirmButtonText: '确认',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
   await updateAdminUserStatus(row.id, next)
   row.status = next
   ElMessage.success(`已将「${row.nickname}」设为${next === 'normal' ? '正常' : '已禁用'}`)
 }
 
 async function resetPwd(row: AdminUserRow) {
+  try {
+    await ElMessageBox.confirm(
+      `确认将「${row.nickname}」的密码重置为 123456？`,
+      '重置密码',
+      { type: 'warning', confirmButtonText: '确认重置', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
   await resetAdminUserPassword(row.id)
   ElMessage.success(`已重置「${row.nickname}」的密码为 123456`)
 }

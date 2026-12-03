@@ -76,6 +76,8 @@ public class AdminService {
         List<Note> all = noteMapper.findAllForAdmin();
         List<Map<String, Object>> list = new ArrayList<>();
         for (Note n : all) {
+            // 草稿不进入审核队列
+            if ("draft".equals(n.getStatus())) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", n.getId());
             m.put("title", n.getTitle());
@@ -91,6 +93,9 @@ public class AdminService {
     public void review(String id, boolean approve) {
         Note note = noteMapper.findById(id);
         if (note == null) throw new IllegalArgumentException("笔记不存在");
+        if (!"pending".equals(note.getStatus())) {
+            throw new IllegalArgumentException("仅待审核笔记可操作");
+        }
         String status = approve ? "published" : "rejected";
         noteMapper.updateStatus(id, status, Instant.now().toString());
         log.info("管理员审核笔记 id={} approve={}", id, approve);
@@ -103,6 +108,7 @@ public class AdminService {
         data.put("noteCount", noteMapper.countAll());
         data.put("pendingCount", noteMapper.countByStatus("pending"));
         data.put("publishedCount", noteMapper.countByStatus("published"));
+        data.put("rejectedCount", noteMapper.countByStatus("rejected"));
         try {
             data.put("hotNotes", noteService.hotNotes(5));
         } catch (Exception e) {

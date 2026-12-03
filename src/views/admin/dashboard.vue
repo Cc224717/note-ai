@@ -9,7 +9,7 @@
 
     <div class="card panel">
       <h2>数据看板</h2>
-      <p class="desc">管理员专属页面。展示平台核心运营指标与趋势。</p>
+      <p class="desc">顶部指标与审核分布为真实数据；近 7 日趋势与分类占比为演示图，后续可接统计接口。</p>
 
       <div class="charts">
         <div class="chart-block">
@@ -167,7 +167,7 @@ async function loadStats() {
             data: [
               { name: '待审核', value: d.pendingCount ?? 0 },
               { name: '已通过', value: d.publishedCount ?? 0 },
-              { name: '已驳回', value: Math.max(0, (d.noteCount ?? 0) - (d.publishedCount ?? 0) - (d.pendingCount ?? 0)) },
+              { name: '已驳回', value: d.rejectedCount ?? 0 },
             ],
           },
         ],

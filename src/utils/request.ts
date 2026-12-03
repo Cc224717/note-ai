@@ -47,6 +47,7 @@ request.interceptors.response.use(
       if (res.code === 401) {
         localStorage.removeItem('token')
         localStorage.removeItem('userInfo')
+        localStorage.removeItem('userRole')
         window.location.hash = '#/login'
       }
       return Promise.reject(new Error(res.message || '请求失败'))
@@ -78,6 +79,7 @@ request.interceptors.response.use(
     if (status === 401) {
       localStorage.removeItem('token')
       localStorage.removeItem('userInfo')
+      localStorage.removeItem('userRole')
       window.location.hash = '#/login'
     }
 

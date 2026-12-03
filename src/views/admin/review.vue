@@ -35,7 +35,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchAdminReviewList,
   reviewAdminNote,
@@ -63,12 +63,30 @@ async function load() {
 }
 
 async function approve(row: AdminReviewRow) {
+  try {
+    await ElMessageBox.confirm(`确认通过「${row.title}」？`, '审核确认', {
+      type: 'success',
+      confirmButtonText: '通过',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
   await reviewAdminNote(row.id, true)
   ElMessage.success(`已通过「${row.title}」`)
   await load()
 }
 
 async function reject(row: AdminReviewRow) {
+  try {
+    await ElMessageBox.confirm(`确认驳回「${row.title}」？`, '审核确认', {
+      type: 'warning',
+      confirmButtonText: '驳回',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
   await reviewAdminNote(row.id, false)
   ElMessage.warning(`已驳回「${row.title}」`)
   await load()
