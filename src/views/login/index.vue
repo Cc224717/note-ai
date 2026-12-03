@@ -142,10 +142,22 @@ function toggleMode() {
   isRegister.value = !isRegister.value
 }
 
-function goAfterLogin(role: string) {
+function resolvePostLoginPath(role: string) {
   const fallback = role === 'admin' ? '/admin/dashboard' : '/home'
-  const redirect = (route.query.redirect as string) || fallback
-  router.replace(redirect)
+  const raw = String(route.query.redirect || '').trim()
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login')) {
+    return fallback
+  }
+  return raw
+}
+
+async function goAfterLogin(role: string) {
+  const target = resolvePostLoginPath(role)
+  try {
+    await router.replace(target)
+  } catch {
+    window.location.hash = `#${target}`
+  }
 }
 
 async function enterDemo(account: 'alice' | 'admin') {
@@ -155,7 +167,7 @@ async function enterDemo(account: 'alice' | 'admin') {
     const info = DEMO_USERS[account].userInfo
     userStore.setAuth(`demo-token-${info.id}`, { ...info })
     ElMessage.success(account === 'admin' ? '已进入管理员演示' : '已进入学生演示')
-    goAfterLogin(info.role)
+    await goAfterLogin(info.role)
   } finally {
     loading.value = false
   }
@@ -166,8 +178,21 @@ async function handleSubmit() {
   await formRef.value.validate()
   loading.value = true
   try {
-    // 静态站上直接启用演示 API，避免 POST 打到 GitHub Pages 报 405
-    if (isStaticDemoHost()) enableDemoMode()
+    // 静态站：本地校验演示账号，完全不发网络请求，避免 405 / 跳转失败
+    if (isStaticDemoHost() || shouldUseDemoApi()) {
+      enableDemoMode()
+      if (isRegister.value) {
+        throw new Error('在线演示站不支持注册，请使用 alice / admin（密码 123456）')
+      }
+      const account = DEMO_USERS[form.username.trim()]
+      if (!account || account.password !== form.password) {
+        throw new Error('账号或密码错误（演示账号：admin / alice，密码 123456）')
+      }
+      userStore.setAuth(`demo-token-${account.userInfo.id}`, { ...account.userInfo })
+      ElMessage.success('演示登录成功')
+      await goAfterLogin(account.userInfo.role)
+      return
+    }
 
     const res = isRegister.value
       ? await registerApi({
@@ -178,14 +203,8 @@ async function handleSubmit() {
       : await loginApi({ username: form.username, password: form.password })
 
     userStore.setAuth(res.data.token, res.data.userInfo)
-    ElMessage.success(
-      isRegister.value
-        ? '注册成功'
-        : shouldUseDemoApi()
-          ? '演示登录成功'
-          : '登录成功',
-    )
-    goAfterLogin(res.data.userInfo.role)
+    ElMessage.success(isRegister.value ? '注册成功' : '登录成功')
+    await goAfterLogin(res.data.userInfo.role)
   } catch (e) {
     ElMessage.error((e as Error).message || '操作失败')
   } finally {

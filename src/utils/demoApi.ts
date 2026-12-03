@@ -84,8 +84,10 @@ function currentUser(): UserInfo | null {
 }
 
 function pageSlice<T>(list: T[], page: number, pageSize: number) {
-  const p = Math.max(1, Number(page) || 1)
-  const size = Math.max(1, Number(pageSize) || 10)
+  const rawPage = Number(page)
+  const rawSize = Number(pageSize)
+  const p = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1
+  const size = Number.isFinite(rawSize) && rawSize > 0 ? Math.floor(rawSize) : 10
   const from = (p - 1) * size
   return {
     list: list.slice(from, from + size),

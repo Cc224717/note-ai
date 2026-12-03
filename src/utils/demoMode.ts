@@ -3,7 +3,9 @@ const DEMO_KEY = 'noteai_demo'
 /** 是否部署在 GitHub Pages 等纯静态站（无后端） */
 export function isStaticDemoHost() {
   if (typeof location === 'undefined') return false
-  return /github\.io$/i.test(location.hostname)
+  const host = location.hostname || ''
+  // github.io / 本地预览 file 协议都走演示
+  return /github\.io/i.test(host) || location.protocol === 'file:'
 }
 
 /**
